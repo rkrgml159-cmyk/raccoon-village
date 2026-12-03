@@ -14,8 +14,15 @@ import {
   type VillageState,
 } from '@domain/village/Simulation'
 import { applyOffline } from '@domain/economy/Offline'
-import type { EconomyRules } from '@domain/economy/Rules'
-import type { DecorState } from '@domain/homestead/DecorMenu'
+import { ARTIFACT_KINDS, type ArtifactKind, type EconomyRules } from '@domain/economy/Rules'
+import {
+  applyAction,
+  decorReduce,
+  menuItems,
+  type ActionCtx,
+  type DecorState,
+  type DecorTap,
+} from '@domain/homestead/DecorMenu'
 import { slotX, stashX } from '@domain/homestead/Slots'
 import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
@@ -53,6 +60,7 @@ import { SpriteBank, lookKey } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
+import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
 import { CarryIcons, HomesteadLayer } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
 import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
@@ -125,6 +133,7 @@ export class VillageScene extends Phaser.Scene {
   /** `restart(snap)` already put the loaded village in `sim`; the next create keeps it. */
   private keepSim = false
   private decor: DecorState = { mode: 'off' }
+  private decorLayer?: DecorLayer
   private owner?: Owner
 
   constructor(private readonly deps: BootDeps) {
@@ -180,6 +189,10 @@ export class VillageScene extends Phaser.Scene {
       this.homestead = new HomesteadLayer(this, ARTIFACT_SPRITES, this.rules, FOREST.palettes)
       this.carryIcons = new CarryIcons(this, UI_ICONS)
     }
+    // Decor mode only in a saved village (spec 7: not spectator, demo or wallpaper).
+    this.decor = { mode: 'off' }
+    if (this.rules && deps.village === 'saved' && deps.mode === 'play' && this.interactive)
+      this.decorLayer = new DecorLayer(this, UI_ICONS, (tap) => this.decorTap(tap))
     if (isSheet(deps.opts.sheet)) {
       for (const sprite of this.sprites) sprite.setVisible(false)
       if (deps.opts.sheet === SKIN_SHEET) this.buildSkinSheet()
@@ -221,6 +234,8 @@ export class VillageScene extends Phaser.Scene {
       this.forest.destroy()
       this.homestead?.destroy()
       this.carryIcons?.destroy()
+      this.decorLayer?.destroy()
+      this.decorLayer = undefined
       this.homestead = undefined
       this.carryIcons = undefined
       offHome()
@@ -293,6 +308,7 @@ export class VillageScene extends Phaser.Scene {
     this.sky.render(this.blender.current, this.ctx.moonPhase)
     if (!sheet) this.placeResidents()
     this.syncHomestead()
+    this.syncDecor()
     this.updateDebug()
     const alive = this.syncBubbles()
 
@@ -343,10 +359,13 @@ export class VillageScene extends Phaser.Scene {
    * Tap on resident `i`: a thought as before; in a saved village outside decor mode also petting,
    * which shows a heart once the thought is gone and asks the session to save.
    */
-  private tapResident(i: number): void {
-    const shown = this.thinkAloud(i, true)
+  private tapResident(i: number, p: Phaser.Input.Pointer): void {
+    // The decor button and row lie over the residents; their taps are the decor layer's.
+    if (this.decorLayer?.controlAt(p.x, p.y)) return
     const r = this.residents[i]
-    if (!r || !this.rules || this.deps.village !== 'saved' || this.decor.mode !== 'off') return
+    if (r && this.decor.mode !== 'off') return this.decorTap({ t: 'resident', id: r.id })
+    const shown = this.thinkAloud(i, true)
+    if (!r || !this.rules || this.deps.village !== 'saved') return
     // pettedAt is real time, like savedAt (not the village clock, which ?at can fix).
     const { state, got } = pet(this.sim, r.id, Date.now(), this.rules)
     if (!got) return
@@ -760,7 +779,7 @@ export class VillageScene extends Phaser.Scene {
     this.indexOf.set(r.id, i)
     if (this.interactive && this.deps.mode === 'play') {
       sprite.setInteractive({ useHandCursor: true })
-      sprite.on('pointerup', () => this.tapResident(i))
+      sprite.on('pointerup', (p: Phaser.Input.Pointer) => this.tapResident(i, p))
     }
     if (!fade) return
     sprite.setAlpha(0)
@@ -812,6 +831,51 @@ export class VillageScene extends Phaser.Scene {
       sleepy: UI.icons.sleepy,
     })
     this.carryIcons?.sync(this.residents, (i) => this.sprites[i])
+  }
+
+  private actionCtx(rules: EconomyRules): ActionCtx {
+    return { rules, join: this.villageInput(), env: this.env, skins: SKINS }
+  }
+
+  /** A decor tap: the menu reducer, then the action on the village (saved when it changed). */
+  private decorTap(tap: DecorTap): void {
+    if (!this.rules) return
+    const ctx = this.actionCtx(this.rules)
+    const { state, action } = decorReduce(this.decor, tap, menuItems(this.decor, this.sim, ctx))
+    this.decor = state
+    if (!action) return
+    const next = applyAction(this.sim, action, ctx)
+    if (next === this.sim) return
+    this.setSim(next)
+    this.bus.emit('homeChanged', {})
+  }
+
+  /** Button, slot marks, counters and menu row; their boxes go to `__rv.hit`. */
+  private syncDecor(): void {
+    const { decorLayer: layer, homestead, rules } = this
+    if (!layer || !homestead || !rules) return
+    // Another tab took the save: no button, and decor mode ends.
+    const enabled = this.owner?.decor ?? true
+    if (!enabled) this.decor = { mode: 'off' }
+    const isKind = (k: string): k is ArtifactKind =>
+      (ARTIFACT_KINDS as readonly string[]).includes(k)
+    const hit = layer.sync({
+      state: this.decor,
+      items: menuItems(this.decor, this.sim, this.actionCtx(rules)),
+      inventory: this.sim.home.inventory,
+      slots: decorSlots(this, this.sim.home, this.visible, (at) => homestead.boundsOf(at)),
+      enabled,
+      iconKeyOf: (key) =>
+        decorIconKey(this, key, {
+          art: (k) =>
+            isKind(k)
+              ? homestead.texture(rules.artifacts[k].sprites[0], this.ctx.season)
+              : undefined,
+          skins: SKINS,
+          icons: UI_ICONS,
+        }),
+    })
+    if (window.__rv) window.__rv.hit = hit
   }
 
   /** What the session drives: save, follow another tab, time-away reward, owner flags. */

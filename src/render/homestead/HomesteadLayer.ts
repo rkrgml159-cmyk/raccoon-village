@@ -153,7 +153,8 @@ export class HomesteadLayer {
     this.glint = undefined
   }
 
-  private texture(id: string, season: Season): string {
+  /** Texture of picture `id` in `season` (composed once). */
+  texture(id: string, season: Season): string {
     return bufferTexture(this.scene, `art:${id}:${season}`, () =>
       composeArtifact(this.sprites[id], this.palettes[season]),
     )

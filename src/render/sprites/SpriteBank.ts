@@ -13,7 +13,11 @@ import { STATES } from '@domain/sprites/validateRig'
  * Each species|variant|skin set is composed once and cached by key (no per-frame work).
  */
 export class SpriteBank {
-  private readonly done = new Set<string>()
+  /** What each composed look was made from (variant ids contain '|', so ids are not parsed). */
+  private readonly done = new Map<
+    string,
+    { species: string; variant: string; states: readonly SpriteState[]; skin: string }
+  >()
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -76,7 +80,7 @@ export class SpriteBank {
         })
       }
     }
-    this.done.add(id)
+    this.done.set(id, { species, variant, states, skin })
   }
 
   /**
@@ -84,11 +88,10 @@ export class SpriteBank {
    * `lookKey(species, variant, skinKey)` of every resident; looks without a skin always stay.
    */
   releaseUnused(worn: ReadonlySet<string>): void {
-    for (const id of [...this.done]) {
-      const [species, variant, states, skin] = id.split('|')
+    for (const [id, { species, variant, states, skin }] of [...this.done]) {
       if (!skin || worn.has(lookKey(species, variant, skin))) continue
       const rig = this.registry.rigs[this.registry.species[species].rig]
-      for (const state of states.split(',') as SpriteState[]) {
+      for (const state of states) {
         this.scene.anims.remove(animKey(species, variant, state, skin))
         rig.frames[state].forEach((_f, index) => {
           const key = this.textureKey(species, variant, state, index, skin)

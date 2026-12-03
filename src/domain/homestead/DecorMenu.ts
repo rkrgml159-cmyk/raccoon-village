@@ -199,3 +199,124 @@ export function applyAction(v: VillageState, action: HomeAction, ctx: ActionCtx)
     }
   }
 }
+
+// --- Screen layout (pure; screen pixels, origin top-left) ---
+
+/** Smallest tappable side, in screen pixels (spec 7.2). */
+export const MIN_TOUCH = 44
+const EDGE = 12
+const GAP = 8
+const BUTTON = 48
+/** A row item: picture on top, price digits under it. */
+export const ITEM_W = 56
+export const ITEM_H = 64
+/** Counters: icon and digits drawn at this many screen pixels per art pixel. */
+export const COUNTER_PX = 3
+/** Room for this many digits per counter (hearts pass 10,000 in the second week). */
+export const COUNTER_DIGITS = 5
+const ICON_ART = 12
+const DIGIT_ART: [number, number] = [3, 5]
+const COUNTER_GAP = 12
+
+export interface Box {
+  key: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+type View = { width: number; height: number }
+
+/** The leaf button: bottom-right, 12 px from both edges. */
+export function buttonBox(view: View): Box {
+  return {
+    key: 'button',
+    x: view.width - EDGE - BUTTON,
+    y: view.height - EDGE - BUTTON,
+    w: BUTTON,
+    h: BUTTON,
+  }
+}
+
+/**
+ * The menu row along the bottom, left of the button; lines are added (from the bottom up) when
+ * one line would not fit, and balanced so 6 items on a phone are 3 + 3.
+ */
+export function layoutRow(keys: string[], view: View, button: Box): Box[] {
+  if (keys.length === 0) return []
+  const left = EDGE
+  const right = button.x - EDGE
+  const fit = Math.max(1, Math.floor((right - left + GAP) / (ITEM_W + GAP)))
+  const lines = Math.ceil(keys.length / fit)
+  const per = Math.ceil(keys.length / lines)
+  return keys.map((key, n) => {
+    const line = Math.floor(n / per)
+    const count = Math.min(per, keys.length - line * per)
+    const width = count * ITEM_W + (count - 1) * GAP
+    const x0 = left + Math.max(0, (right - left - width) / 2)
+    const fromBottom = lines - 1 - line
+    return {
+      key,
+      x: Math.round(x0 + (n - line * per) * (ITEM_W + GAP)),
+      y: view.height - EDGE - ITEM_H - fromBottom * (ITEM_H + GAP),
+      w: ITEM_W,
+      h: ITEM_H,
+    }
+  })
+}
+
+/** Width of `n` digits drawn at `px` screen pixels per art pixel (one art pixel between). */
+export function digitsWidth(n: number, px: number): number {
+  return n <= 0 ? 0 : (n * DIGIT_ART[0] + (n - 1)) * px
+}
+
+/** The three resource counters across the top-right, each wide enough for 5 digits. */
+export function counterBoxes(view: View): Box[] {
+  const icon = ICON_ART * COUNTER_PX
+  const w = icon + 2 * COUNTER_PX + digitsWidth(COUNTER_DIGITS, COUNTER_PX)
+  const res: Resource[] = ['acorn', 'glint', 'heart']
+  return res.map((key, n) => ({
+    key,
+    x: view.width - EDGE - (res.length - n) * w - (res.length - 1 - n) * COUNTER_GAP,
+    y: EDGE,
+    w,
+    h: icon,
+  }))
+}
+
+/** Tap box of a slot whose ground point is (x, y); a building's picture `bounds` is included. */
+export function slotBox(
+  key: string,
+  x: number,
+  y: number,
+  bounds?: { x: number; y: number; w: number; h: number },
+): Box {
+  const half = BUTTON / 2
+  let x0 = x - half
+  let y0 = y - BUTTON + EDGE / 2
+  let x1 = x + half
+  let y1 = y + EDGE / 2
+  if (bounds) {
+    x0 = Math.min(x0, bounds.x)
+    y0 = Math.min(y0, bounds.y)
+    x1 = Math.max(x1, bounds.x + bounds.w)
+    y1 = Math.max(y1, bounds.y + bounds.h)
+  }
+  return { key, x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
+}
+
+/** First box under (x, y): callers list them front to back. */
+export function hitAt(boxes: readonly Box[], x: number, y: number): Box | undefined {
+  return boxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
+}
+
+/** The tap a hit key stands for (`button`, `item:<key>`, `slot:<lane>:<i>`, `artifact:<lane>:<i>`). */
+export function tapOf(key: string): DecorTap {
+  if (key === 'button') return { t: 'button' }
+  if (key.startsWith('item:')) return { t: 'item', key: key.slice(5) }
+  const m = /^(slot|artifact):([0-2]):(\d+)$/.exec(key)
+  if (!m) return { t: 'outside' }
+  const at: SlotRef = { lane: Number(m[2]) as 0 | 1 | 2, i: Number(m[3]) }
+  return m[1] === 'slot' ? { t: 'slot', at } : { t: 'artifact', at }
+}
