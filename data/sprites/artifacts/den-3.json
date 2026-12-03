@@ -1,0 +1,43 @@
+{
+  "id": "den-3",
+  "size": [48, 30],
+  "ground": 29,
+  "fixed": {
+    "L": "#ffd27a",
+    "M": "#3b4046",
+    "l": "#e8963a",
+    "m": "#737b82"
+  },
+  "rows": [
+    "..............................kkk...............",
+    ".......................G......KKK...............",
+    "...................G..gGgG.G..KKK...............",
+    "...............G.GGGGGggGgggGGKKK...............",
+    "...............gggggGgGGGGgGGgKKK...............",
+    ".............gGGgGGgGgGggGGGGGgGGggG............",
+    "...........GGggGggggGgGGGGgGGGGGgGgG............",
+    "...........GGGgGGggGgGGgGGgGGGGGgGGGg...........",
+    ".........GGGgGGgGGGGGGgGGGGGGGGGGGgGgGGG........",
+    "........GgGGGGGGGGgGGGGGGGGgGgGGGgggGggG........",
+    ".......GGGGGGggGggGGGgGGGGggGGGGGggGGGGg........",
+    ".......GgGGGGGgGGGGGGgGGGGgGgGGgGGGGgGGGG.......",
+    "......GGGGGGgGGGgGGGGGgGGGGgGGGgGGgGGGggGG......",
+    ".....gGGgGGGGGGggGgrrgrrgrrgrrGGGGgGGgGgGGG.....",
+    ".....gGGGGgGgGGgRRrRRRrRVRrRRRgRRGGGGgGGGGGG....",
+    "....GgGGGGGGGrrrrrrrrtrrrrrrrrrrrgrgGggGgGgg....",
+    "...GGgGGGGGRgRRRrRRttDttrRRRrRRRrRRRgGGGGGGG....",
+    "...GGGGGGGrrVMrrrrtDDDDDtrrrrrrrrrrrVrgGGGGgG...",
+    "...GGGgGRgrRRmrRRtDDDDDDDtrRRRrRRRrRRRrgGGGGG...",
+    "...gGGGrrrrrrLrrtDDDDDDDDDtrrrrrrrrrrrrrrGGGG...",
+    "..gGGGgRrRRRrlRRtDDDDDDDDDtRrRRRrRRRrRRRrRGggg..",
+    "..GggrrrrrrrrrrtDDDDDDDDDDDtrrrrttrrrrrrrrggGG..",
+    "..GgRRrRRRrRRRrtDDDDDDDDDDDtRRrtLLtRRRrRRRrRRG..",
+    ".GrrrrrrrrrrrrrtDDDDDDDDDDDtrrrtlltrrrrrrrrrrgg.",
+    "..RRrRRRrRRRrRttDDDDDDDDDDDttRRRttRRrRRRrRRRrR..",
+    "..rrrrrrrrrrrrtDDDDDDDDDDDDDtrrrrrrrrrrrrrrrrr..",
+    "..rRRRrRRRrRRRtDDDDDDDDDDDDDtRrRRRrRRRrRRRrRRR..",
+    "..rrrrrrrrrrrrtDDDDDDDDDDDDDtrrrrrrrrrrrrrrrrr..",
+    "..RRrRRRrRRRrRtDDDDDDDDDDDDDtRRRrRRRrRRRrRRRrR..",
+    ".ggGggGggGggGggTTTTTTTTTTTTTggGggGggGggGggGggGg."
+  ]
+}

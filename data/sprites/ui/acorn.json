@@ -1,0 +1,26 @@
+{
+  "id": "acorn",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "C": "#6b4a2e",
+    "c": "#4a3220",
+    "K": "#c88a4a",
+    "k": "#9a6236",
+    "S": "#f0c88a"
+  },
+  "rows": [
+    ".....DD.....",
+    ".....Dc.....",
+    "..DDDDDDDD..",
+    ".DCcCcCcCcD.",
+    "DCcCcCcCcCcD",
+    "DDDDDDDDDDDD",
+    ".DKSKKKKKkD.",
+    ".DKSKKKKKkD.",
+    "..DKKKKKkD..",
+    "..DKKKKkkD..",
+    "...DKkkkD...",
+    "....DDDD...."
+  ]
+}

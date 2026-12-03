@@ -1,0 +1,23 @@
+{
+  "id": "upgrade",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "G": "#8fd06a",
+    "g": "#4e8a3a"
+  },
+  "rows": [
+    ".....DD.....",
+    "....DGGD....",
+    "...DGGGgD...",
+    "..DGGGGGgD..",
+    ".DGGGGGGGgD.",
+    "DDDDGGGgDDDD",
+    "...DGGGgD...",
+    "...DGGGgD...",
+    "...DGGGgD...",
+    "...DGGGgD...",
+    "...DGGggD...",
+    "...DDDDDD..."
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "invite",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "P": "#f4efe4",
+    "p": "#b8ad98",
+    "G": "#8fd06a"
+  },
+  "rows": [
+    "...DD..DD...",
+    "..DPPDDPPD..",
+    "..DPpDDPpD..",
+    ".D.DD..DD.D.",
+    "DPD.DDDD.DPD",
+    "DpDDPPPPDDpD",
+    ".DDPPGGPPDD.",
+    ".DPGGGGGGPD.",
+    ".DPGGGGGGpD.",
+    ".DPPPGGPPpD.",
+    "..DPPPPPpD..",
+    "...DDDDDD..."
+  ]
+}

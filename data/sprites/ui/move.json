@@ -1,0 +1,23 @@
+{
+  "id": "move",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "W": "#f4efe4",
+    "w": "#b8ad98"
+  },
+  "rows": [
+    ".....DD.....",
+    "....DWWD....",
+    "...DWWWwD...",
+    ".D.DDWwDD.D.",
+    "DWD.DWwD.DWD",
+    "DWWWWWWWWWwD",
+    "DwwwwWwwwwwD",
+    "DwD.DWwD.DwD",
+    ".D.DDWwDD.D.",
+    "...DWWwwD...",
+    "....DwwD....",
+    ".....DD....."
+  ]
+}

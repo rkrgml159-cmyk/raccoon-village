@@ -1,0 +1,24 @@
+{
+  "id": "heart",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "H": "#e0505a",
+    "h": "#a83440",
+    "S": "#ffd0d0"
+  },
+  "rows": [
+    "............",
+    ".DDD....DDD.",
+    "DHSHD..DHHhD",
+    "DSHHHDDHHHhD",
+    "DHHHHHHHHHhD",
+    "DHHHHHHHHHhD",
+    ".DHHHHHHHhD.",
+    "..DHHHHHhD..",
+    "...DHHHhD...",
+    "....DHhD....",
+    ".....DD.....",
+    "............"
+  ]
+}
