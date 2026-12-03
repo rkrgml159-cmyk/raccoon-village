@@ -13,6 +13,7 @@ import type { SimEnv, VillageState } from '@domain/village/Simulation'
 import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joining'
 import {
   MAX_RAW,
+  MAX_SAVED_RESIDENTS,
   SAVE_VERSION,
   fromSnapshot,
   migrate,
@@ -43,6 +44,7 @@ const catalog: SaveCatalog = {
   species: Object.keys(SPECIES),
   skins: Object.keys(R.skins),
   kinds: Object.keys(R.artifacts),
+  variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
 }
 
 /** Three residents, four artifacts, skins, relations, met and a petted resident. */
@@ -291,6 +293,34 @@ describe('parseSnapshot: keeps the rest', () => {
     expect(snap.residents.map((r) => r.id)).not.toContain(gone)
     expect(snap.residents).toHaveLength(2)
     expect(snap.relations).toEqual([])
+    expect(snap.met).toEqual([])
+  })
+
+  it('drops residents of an unknown variant, and null when none is known', () => {
+    const snap = edited((o) => (o.residents[1].variant = 'no|such|variant'))!
+    const gone = village().residents[1].id
+    expect(snap.residents.map((r) => r.id)).not.toContain(gone)
+    expect(snap.residents).toHaveLength(2)
+    expect(snap.relations).toEqual([])
+    expect(edited((o) => o.residents.forEach((r: any) => (r.variant = 'x')))).toBeNull()
+    // a variant of another species does not count
+    expect(edited((o) => (o.residents[0].variant = ''))?.residents).toHaveLength(2)
+  })
+
+  it('keeps only the first MAX_SAVED_RESIDENTS residents', () => {
+    const snap = edited((o) => {
+      const base = o.residents[0]
+      for (let n = 0; n < 70; n++) o.residents.push({ ...base, id: `extra-${n}` })
+      o.relations = [
+        [pairKey('extra-0', 'extra-69'), 0.5],
+        [pairKey('extra-0', 'extra-1'), 0.5],
+      ]
+      o.met = [pairKey('extra-0', 'extra-69')]
+    })!
+    expect(MAX_SAVED_RESIDENTS).toBe(64)
+    expect(snap.residents).toHaveLength(64)
+    expect(snap.residents[63].id).toBe('extra-60')
+    expect(snap.relations).toEqual([[pairKey('extra-0', 'extra-1'), 0.5]])
     expect(snap.met).toEqual([])
   })
 

@@ -10,6 +10,8 @@ import type { VillageState } from '../village/Simulation'
 export const SAVE_VERSION = 1
 /** A saved text longer than this is not read (it is user-editable storage). */
 export const MAX_RAW = 1_000_000
+/** Residents kept from a save; the rest are dropped (the game never has more than a dozen). */
+export const MAX_SAVED_RESIDENTS = 64
 
 export interface VillageSnapshot {
   v: 1
@@ -52,6 +54,8 @@ export interface SaveCatalog {
   species: readonly string[]
   skins: readonly string[]
   kinds: readonly string[]
+  /** species id -> its variant ids */
+  variants: Readonly<Record<string, readonly string[]>>
 }
 
 const SKIN_SLOTS: readonly SkinSlot[] = ['head', 'hand', 'neck', 'back']
@@ -211,6 +215,7 @@ function parseNeeds(v: unknown): Needs | null {
 
 function parseResident(
   v: unknown,
+  catalog: SaveCatalog,
   species: ReadonlySet<string>,
   skinIds: ReadonlySet<string>,
 ): VillageSnapshot['residents'][number] | null {
@@ -225,6 +230,8 @@ function parseResident(
   const needs = parseNeeds(own(v, 'needs'))
   if (!isName(id) || id.includes('|') || FORBIDDEN_IDS.includes(id)) return null
   if (!isName(kind) || !species.has(kind) || typeof variant !== 'string') return null
+  if (!Object.hasOwn(catalog.variants, kind) || !catalog.variants[kind].includes(variant))
+    return null
   if (!isNum(scale) || scale <= 0 || !isLane(lane) || !isNum(u) || !needs) return null
   if (!Array.isArray(traits) || traits.length !== 2) return null
   const [t0, t1] = traits as unknown[]
@@ -334,8 +341,9 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
   const ids = new Set<string>()
   const speciesIds = new Set(catalog.species)
   for (const entry of rawResidents as unknown[]) {
-    const r = parseResident(entry, speciesIds, skinIds)
+    const r = parseResident(entry, catalog, speciesIds, skinIds)
     if (!r || ids.has(r.id)) continue
+    if (residents.length >= MAX_SAVED_RESIDENTS) break
     ids.add(r.id)
     residents.push(r)
   }
