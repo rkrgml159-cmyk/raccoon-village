@@ -319,3 +319,41 @@ describe('Session (readonly)', () => {
     expect(t.listeners()).toBe(0)
   })
 })
+
+describe('Session reward baseline', () => {
+  it('attached while hidden: the time away is paid once, not again when shown', () => {
+    const t = setup('saved', rawAt(T0), T0 + HOUR)
+    t.doc.hidden = true
+    t.session.initial()
+    t.session.attach(t.api)
+    t.clock.now = T0 + 3 * HOUR
+    t.show()
+    const paid = vi.mocked(t.api.reward).mock.calls.map((c) => c[0])
+    expect(paid).toEqual([HOUR, 2 * HOUR])
+  })
+  it('a store that keeps failing does not re-pay time the tab spent running', () => {
+    const t = setup('saved', rawAt(T0), T0 + HOUR)
+    vi.mocked(t.store.write).mockReturnValue(false)
+    t.session.initial()
+    t.session.attach(t.api)
+    t.clock.now = T0 + 5 * HOUR // running and visible the whole time
+    t.hide()
+    t.clock.now = T0 + 5 * HOUR + 1000
+    t.show()
+    expect(vi.mocked(t.api.reward).mock.calls.map((c) => c[0])).toEqual([HOUR])
+  })
+  it('hidden then shown again pays only the hidden stretch, each time', () => {
+    const t = setup('saved', rawAt(T0), T0 + HOUR)
+    t.session.initial()
+    t.session.attach(t.api)
+    t.clock.now = T0 + 2 * HOUR
+    t.hide()
+    t.clock.now = T0 + 3 * HOUR
+    t.show()
+    t.clock.now = T0 + 4 * HOUR
+    t.hide()
+    t.clock.now = T0 + 6 * HOUR
+    t.show()
+    expect(vi.mocked(t.api.reward).mock.calls.map((c) => c[0])).toEqual([HOUR, HOUR, 2 * HOUR])
+  })
+})

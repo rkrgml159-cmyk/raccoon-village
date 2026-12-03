@@ -26,6 +26,8 @@ export class Session {
   private owner: Owner = { saving: false, decor: false }
   /** `savedAt` of the newest save this tab loaded or wrote; a stored one past it is news. */
   private mine = NaN
+  /** Start of the stretch not yet paid as time away; moves when paid, when hidden, on restart. */
+  private rewardFrom = NaN
   private offs: (() => void)[] = []
 
   constructor(
@@ -39,7 +41,7 @@ export class Session {
   /** The stored village, or null for none. A text that cannot be read is kept aside (saved only). */
   initial(): VillageSnapshot | null {
     const snap = this.load()
-    if (snap) this.mine = snap.savedAt
+    if (snap) this.mine = this.rewardFrom = snap.savedAt
     return snap
   }
 
@@ -89,6 +91,7 @@ export class Session {
     const r = ownerStep(this.owner, ev, this.kind, this.env.doc.hidden)
     const changed = r.owner.saving !== this.owner.saving || r.owner.decor !== this.owner.decor
     this.owner = r.owner
+    if (ev === 'hidden' && this.kind === 'saved') this.rewardFrom = this.env.now()
     if (changed) this.api?.setOwner(r.owner)
     for (const d of r.do) this.run(d)
     if (r.do.includes('reward')) this.save() // what was earned is kept even if the tab dies now
@@ -104,13 +107,16 @@ export class Session {
   private reload(): void {
     const snap = this.load()
     if (!snap || !Number.isFinite(snap.savedAt) || snap.savedAt <= this.mine) return
-    this.mine = snap.savedAt
+    this.mine = this.rewardFrom = snap.savedAt
     this.api?.restart(snap)
   }
 
   private rewardSince(): void {
-    const ms = elapsedSince(this.mine, this.env.now(), this.rules)
-    if (ms > 0) this.api?.reward(ms)
+    const now = this.env.now()
+    const ms = elapsedSince(this.rewardFrom, now, this.rules)
+    if (ms <= 0) return
+    this.rewardFrom = now
+    this.api?.reward(ms)
   }
 
   private save(): void {
