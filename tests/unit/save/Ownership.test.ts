@@ -27,9 +27,32 @@ describe('ownerStep', () => {
     const o = { saving: false, decor: true }
     expect(ownerStep(o, 'external', 'saved', true)).toEqual({ owner: o, do: [] })
   })
-  it('readonly + external: reload', () => {
+  it('readonly + external while visible: reload', () => {
     expect(ownerStep(OFF, 'external', 'readonly', false)).toEqual({ owner: OFF, do: ['reload'] })
-    expect(ownerStep(OFF, 'external', 'readonly', true)).toEqual({ owner: OFF, do: ['reload'] })
+  })
+  it('readonly + external while hidden: no reload yet, only remembers it is behind', () => {
+    expect(ownerStep(OFF, 'external', 'readonly', true)).toEqual({
+      owner: { ...OFF, behind: true },
+      do: [],
+    })
+  })
+  it('readonly: many saves while hidden, then shown, reload exactly once', () => {
+    let o: Owner = OFF
+    let reloads = 0
+    const feed = (ev: 'hidden' | 'visible' | 'external', hidden: boolean): void => {
+      const r = ownerStep(o, ev, 'readonly', hidden)
+      o = r.owner
+      reloads += r.do.filter((d) => d === 'reload').length
+    }
+    feed('hidden', true)
+    for (let k = 0; k < 60; k++) feed('external', true)
+    expect(reloads).toBe(0)
+    feed('visible', false)
+    expect(reloads).toBe(1)
+    expect(o.behind).toBeFalsy()
+    feed('hidden', true)
+    feed('visible', false)
+    expect(reloads).toBe(1)
   })
   it('readonly never saves', () => {
     for (const ev of ['hidden', 'visible', 'external'] as const)

@@ -52,17 +52,17 @@ export class Session {
       decor: this.kind === 'saved',
     }
     const { doc, win } = this.env
+    const onVis = (): void => this.step(doc.hidden ? 'hidden' : 'visible')
+    doc.addEventListener('visibilitychange', onVis)
+    this.offs.push(() => doc.removeEventListener('visibilitychange', onVis))
     if (this.kind === 'saved') {
       this.rewardSince()
       this.save()
       const timer = win.setInterval(() => this.save(), AUTOSAVE_MS)
-      const onVis = (): void => this.step(doc.hidden ? 'hidden' : 'visible')
       const onHide = (): void => this.step('hidden')
-      doc.addEventListener('visibilitychange', onVis)
       win.addEventListener('pagehide', onHide)
       this.offs.push(
         () => win.clearInterval(timer),
-        () => doc.removeEventListener('visibilitychange', onVis),
         () => win.removeEventListener('pagehide', onHide),
       )
     }

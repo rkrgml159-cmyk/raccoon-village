@@ -369,6 +369,7 @@ export class VillageScene extends Phaser.Scene {
    * which shows a heart once the thought is gone and asks the session to save.
    */
   private tapResident(i: number, p: Phaser.Input.Pointer): void {
+    if (this.keepSim) return // a restart is queued: index i belongs to the old village
     // The decor button, row and slot marks lie over the residents; their taps are the layer's.
     if (this.decorLayer?.controlAt(p.x, p.y)) return
     const r = this.residents[i]
@@ -917,6 +918,7 @@ export class VillageScene extends Phaser.Scene {
       restart: (snap) => {
         // The state changes now, so a reward or save right after this call sees the new village.
         this.setSim(fromSnapshot(snap, this.visible))
+        if (this.keepSim) return // one restart is already queued; it will build this newer village
         this.keepSim = true
         this.scene.restart()
       },

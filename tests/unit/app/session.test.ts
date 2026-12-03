@@ -52,7 +52,7 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
   }
   const clock = { now }
   const docL = new Map<string, () => void>()
-  const winL = new Map<string, () => void>()
+  const winL = new Map<string, (e?: { persisted: boolean }) => void>()
   const intervals = new Map<number, () => void>()
   let nextId = 1
   const doc = {
@@ -64,7 +64,8 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
     now: () => clock.now,
     doc: doc as never,
     win: {
-      addEventListener: ((t: string, l: () => void) => void winL.set(t, l)) as never,
+      addEventListener: ((t: string, l: (e?: { persisted: boolean }) => void) =>
+        void winL.set(t, l)) as never,
       removeEventListener: ((t: string) => void winL.delete(t)) as never,
       setInterval: ((cb: () => void) => {
         intervals.set(nextId, cb)
@@ -96,6 +97,7 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
       docL.get('visibilitychange')?.()
     },
     pagehide: () => winL.get('pagehide')?.(),
+    pageshow: (persisted: boolean) => winL.get('pageshow')?.({ persisted }),
   }
 }
 
@@ -310,6 +312,24 @@ describe('Session (readonly)', () => {
     t.session.attach(t.api)
     t.external()
     expect(t.api.restart).not.toHaveBeenCalled()
+  })
+  it('saves while hidden: no restart until shown, then one restart to the newest', () => {
+    const t = setup('readonly', rawAt(T0))
+    t.session.initial()
+    t.session.attach(t.api)
+    t.hide()
+    for (let k = 1; k <= 60; k++) {
+      t.setStored(rawAt(T0 + k * AUTOSAVE_MS))
+      t.external()
+    }
+    expect(t.api.restart).not.toHaveBeenCalled()
+    t.show()
+    expect(t.api.restart).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ savedAt: T0 + 60 * AUTOSAVE_MS }),
+    )
+    t.hide()
+    t.show()
+    expect(t.api.restart).toHaveBeenCalledOnce()
   })
   it('dispose unhooks the external listener', () => {
     const t = setup('readonly', rawAt(T0))
