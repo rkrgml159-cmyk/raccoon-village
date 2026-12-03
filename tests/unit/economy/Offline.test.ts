@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TEST_RULES } from './fixtures'
 import { applyOffline, elapsedSince, offlineReward } from '@domain/economy/Offline'
 import type { EconomyRules } from '@domain/economy/Rules'
-import type { Artifact, Homestead } from '@domain/homestead/Homestead'
+import { regenStock, type Artifact, type Homestead } from '@domain/homestead/Homestead'
 import { mulberry32 } from '@domain/rng'
 import { createResident } from '@domain/resident/Resident'
 import { createVillageState, type VillageState } from '@domain/village/Simulation'
@@ -72,7 +72,7 @@ describe('offlineReward', () => {
 describe('applyOffline', () => {
   const arts = [tree(0, 0.4), tree(1, 2.5), well(2, 0), den(3)]
 
-  it('adds the reward and fills tree and well stock, without touching the input', () => {
+  it('adds the reward and refills tree and well stock, without touching the input', () => {
     const s = village(3, arts)
     const before = structuredClone(s.home)
     const { state, reward } = applyOffline(s, 2 * H, RATES, mulberry32(1))
@@ -82,6 +82,30 @@ describe('applyOffline', () => {
     expect(s.home).toEqual(before)
     expect(state.simMs).toBe(s.simMs)
     expect(state.realMs).toBe(s.realMs)
+  })
+
+  it('a one-minute absence refills stock only as much as one minute of play', () => {
+    const s = village(3, arts)
+    const { state } = applyOffline(s, 60_000, RATES, mulberry32(1))
+    const played = regenStock(s.home, 60_000, RATES)
+    expect(state.home.artifacts.map((a) => a.stock)).toEqual(played.artifacts.map((a) => a.stock))
+    expect(state.home.artifacts[0].stock).toBeLessThan(3)
+    expect(state.home.artifacts[2].stock).toBeLessThan(2)
+  })
+
+  it('a long absence fills tree and well stock', () => {
+    const { state } = applyOffline(village(3, arts), H, RATES, mulberry32(1))
+    expect(state.home.artifacts.map((a) => a.stock)).toEqual([3, 3, 2, undefined])
+  })
+
+  it('many short absences never refill faster than staying in the village', () => {
+    const n = 20
+    let away = village(3, arts)
+    for (let k = 0; k < n; k++) away = applyOffline(away, 60_000, RATES, mulberry32(k)).state
+    const stayed = regenStock(village(3, arts).home, n * 60_000, RATES)
+    away.home.artifacts.forEach((a, i) =>
+      expect(a.stock ?? 0).toBeLessThanOrEqual((stayed.artifacts[i].stock ?? 0) + 1e-9),
+    )
   })
 
   it('no time or a bad time returns the same state', () => {

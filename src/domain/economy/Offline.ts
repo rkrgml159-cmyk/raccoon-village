@@ -1,5 +1,5 @@
 import { initialNeeds } from '../mind/Needs'
-import type { Homestead } from '../homestead/Homestead'
+import { regenStock, type Homestead } from '../homestead/Homestead'
 import type { Mind, VillageState } from '../village/Simulation'
 import { gain } from './Inventory'
 import type { EconomyRules } from './Rules'
@@ -43,9 +43,10 @@ export function offlineReward(
 }
 
 /**
- * Applies time away: the reward goes into the inventory, tree and well stock is full, needs are
- * rolled anew after `rerollNeedsMs` and relations drift back by `elapsedMs`. Clocks stay as they
- * are. No time or a bad time returns `state` itself. Never mutates `state`.
+ * Applies time away: the reward goes into the inventory, tree and well stock refills as it would
+ * over `elapsedMs` of play (full after a long absence), needs are rolled anew after
+ * `rerollNeedsMs` and relations drift back by `elapsedMs`. Clocks stay as they are. No time or a
+ * bad time returns `state` itself. Never mutates `state`.
  */
 export function applyOffline(
   state: VillageState,
@@ -57,14 +58,7 @@ export function applyOffline(
   const reward = offlineReward(state.home, state.residents.length, elapsedMs, rules)
   let inventory = state.home.inventory
   for (const r of RESOURCES) inventory = gain(inventory, r, reward[r])
-  const home: Homestead = {
-    ...state.home,
-    inventory,
-    artifacts: state.home.artifacts.map((a) => {
-      const stock = rules.artifacts[a.kind].stock
-      return stock ? { ...a, stock: stock.max } : a
-    }),
-  }
+  const home: Homestead = { ...regenStock(state.home, elapsedMs, rules), inventory }
   const reroll = elapsedMs >= rules.offline.rerollNeedsMs
   const minds: Record<string, Mind> = {}
   for (const [id, m] of Object.entries(state.minds)) {
