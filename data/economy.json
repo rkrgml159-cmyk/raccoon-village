@@ -1,41 +1,41 @@
 {
-  "start": { "acorn": 8, "glint": 0, "heart": 0 },
+  "start": { "acorn": 25, "glint": 0, "heart": 0 },
   "artifacts": {
-    "den": { "cost": [5], "upgrade": [15, 30] },
-    "tree": { "cost": [3, 8, 15], "stock": { "gives": "acorn", "everyMs": 600000, "max": 3 } },
+    "den": { "cost": [5, 5, 100, 150], "upgrade": [230, 280] },
+    "tree": { "cost": [3, 10, 20], "stock": { "gives": "acorn", "everyMs": 600000, "max": 3 } },
     "well": { "cost": [12], "stock": { "gives": "glint", "everyMs": 1800000, "max": 2 } },
-    "bench": { "cost": [8, 12] },
-    "lantern": { "cost": [15, 20] },
-    "tunnel": { "cost": [60] }
+    "bench": { "cost": [60, 120] },
+    "lantern": { "cost": [180, 220] },
+    "tunnel": { "cost": [380] }
   },
   "skins": {
-    "flower": 3,
-    "ribbon": 3,
-    "scarf": 4,
-    "sunglasses": 4,
-    "hardhat": 5,
-    "candy": 5,
-    "handlamp": 6,
-    "backpack": 8
+    "flower": 15,
+    "ribbon": 20,
+    "scarf": 25,
+    "sunglasses": 30,
+    "hardhat": 35,
+    "candy": 40,
+    "handlamp": 40,
+    "backpack": 45
   },
   "invite": { "base": 2, "perJoin": 1 },
   "capacityMax": 12,
-  "forageAcornChance": 0.2,
+  "forageAcornChance": 0.02,
   "weights": { "gather": 0.08, "peek": 0.05 },
   "relief": { "gather": { "hunger": 0.3 }, "peek": { "bored": 0.2 } },
   "actMs": [6000, 10000],
   "errandMs": 20000,
-  "heart": { "pairEveryMs": 3600000, "petEveryMs": 180000 },
+  "heart": { "pairEveryMs": 300000, "petEveryMs": 180000 },
   "benchSit": 1.5,
   "offline": {
     "capMs": 28800000,
     "minMs": 60000,
     "rerollNeedsMs": 1800000,
-    "acornPerTreeHour": 4,
+    "acornPerTreeHour": 5,
     "acornPerResidentHour": 3,
-    "glintPerWellHour": 1.5,
+    "glintPerWellHour": 1.1,
     "glintPerResidentHour": 1,
-    "heartPerResidentHour": 0.5
+    "heartPerResidentHour": 8
   },
   "stashLevels": [10, 30],
   "carry": { "max": 5, "ms": 12000 }
