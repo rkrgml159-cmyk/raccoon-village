@@ -1,7 +1,7 @@
 import Phaser from 'phaser'
 import { NEED_ICON_KEY, type NeedKey } from '@domain/mind/Needs'
 import { Emitter, type GameEvents } from '@domain/events'
-import { computeDateContext, type DateContext } from '@domain/time/DateContext'
+import { computeDateContext, type DateContext, type Season } from '@domain/time/DateContext'
 import { createResident, spriteStateOf, type Resident } from '@domain/resident/Resident'
 import { profileFor, type Profile } from '@domain/resident/UtilityAI'
 import {
@@ -24,6 +24,7 @@ import {
   type DecorTap,
 } from '@domain/homestead/DecorMenu'
 import { slotX, stashX } from '@domain/homestead/Slots'
+import { composeArtifact } from '@domain/homestead/ArtifactSprite'
 import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
 import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
@@ -61,7 +62,7 @@ import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
 import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
-import { CarryIcons, HomesteadLayer } from '../homestead/HomesteadLayer'
+import { CarryIcons, HomesteadLayer, bufferTexture } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
 import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
 
@@ -74,8 +75,15 @@ const RESIDENT_SPECIES = 'raccoon'
 /** `?sheet=skins`: 25 species x 8 skins in cells as big as the largest rig frame. */
 const SKIN_SHEET = 'skins'
 const SKIN_CELL: [number, number] = [48, 40]
+/** `?sheet=artifacts`: every building picture (columns) in each season (rows). */
+const ARTIFACT_SHEET = 'artifacts'
+const SHEET_SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter']
+/** Grid sheets: whole-pixel scale, cells as big as the largest picture. */
+const isGridSheet = (sheet?: string): boolean => sheet === SKIN_SHEET || sheet === ARTIFACT_SHEET
 const isSheet = (sheet?: string): boolean =>
-  sheet !== undefined && (sheet === SKIN_SHEET || SPECIES[sheet] !== undefined)
+  sheet !== undefined && (isGridSheet(sheet) || SPECIES[sheet] !== undefined)
+/** Above the forest's front layer (1,000,000), which would hide the lower cells. */
+const SHEET_DEPTH = 1_500_000
 const DEBUG_DEPTH = 10000
 const DUET_PAIR_DX = 0.05
 const DUET_COLUMNS = [0.2, 0.5, 0.8]
@@ -196,6 +204,7 @@ export class VillageScene extends Phaser.Scene {
     if (isSheet(deps.opts.sheet)) {
       for (const sprite of this.sprites) sprite.setVisible(false)
       if (deps.opts.sheet === SKIN_SHEET) this.buildSkinSheet()
+      else if (deps.opts.sheet === ARTIFACT_SHEET) this.buildArtifactSheet()
       else this.buildSheet(deps.opts.sheet as string)
     }
     if (deps.opts.debug) {
@@ -551,17 +560,40 @@ export class VillageScene extends Phaser.Scene {
     })
   }
 
+  /** Every building picture composed in each season's palette: `?sheet=artifacts`. */
+  private buildArtifactSheet(): void {
+    Object.keys(ARTIFACT_SPRITES).forEach((id, col) => {
+      SHEET_SEASONS.forEach((season, row) => {
+        const key = bufferTexture(this, `art:${id}:${season}`, () =>
+          composeArtifact(ARTIFACT_SPRITES[id], FOREST.palettes[season]),
+        )
+        const img = this.add.image(0, 0, key).setOrigin(0.5, 1)
+        this.sheetSprites.push(img.setData('row', row).setData('col', col))
+      })
+    })
+  }
+
   private placeSheet(): void {
     const view = { width: this.scale.width, height: this.scale.height }
-    const skins = this.deps.opts.sheet === SKIN_SHEET
-    const [fw, fh] = skins
-      ? SKIN_CELL
-      : this.bank.frameSize(this.deps.opts.sheet ?? RESIDENT_SPECIES)
-    const rows = skins ? Object.keys(SKINS).length : STATES.length
+    const { sheet } = this.deps.opts
+    const grid = isGridSheet(sheet)
+    const arts = Object.values(ARTIFACT_SPRITES)
+    const [fw, fh]: readonly number[] =
+      sheet === SKIN_SHEET
+        ? SKIN_CELL
+        : sheet === ARTIFACT_SHEET
+          ? [Math.max(...arts.map((a) => a.size[0])), Math.max(...arts.map((a) => a.size[1]))]
+          : this.bank.frameSize(sheet ?? RESIDENT_SPECIES)
+    const rows =
+      sheet === SKIN_SHEET
+        ? Object.keys(SKINS).length
+        : sheet === ARTIFACT_SHEET
+          ? SHEET_SEASONS.length
+          : STATES.length
     // Shrink only when the rows would overflow the view (the nine-state sheet).
     let scale = Math.min(spriteScale(1, view), view.height / (rows * fh * SHEET_GAP_Y))
-    if (skins) {
-      const cols = Object.keys(SPECIES).length
+    if (grid) {
+      const cols = sheet === SKIN_SHEET ? Object.keys(SPECIES).length : arts.length
       scale = Math.max(1, Math.floor(Math.min(scale, view.width / (cols * fw * SHEET_GAP_X))))
     }
     const dx = fw * scale * SHEET_GAP_X
@@ -574,7 +606,7 @@ export class VillageScene extends Phaser.Scene {
       img
         .setScale(scale)
         .setPosition(view.width / 2 + (col - (count - 1) / 2) * dx, top + row * dy)
-        .setDepth(10)
+        .setDepth(SHEET_DEPTH)
     }
   }
 

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
-import type { Page } from '@playwright/test'
+import type { Browser, Page } from '@playwright/test'
 import { launchBrowser, parseArgs, startPreview, stopPreview, waitForUrl } from './lib'
 
 const PORT = 4177
@@ -15,19 +15,116 @@ const PHASE_TIMES = [
   ['night', '23:00'],
 ]
 
-async function shoot(page: Page, url: string, file: string): Promise<void> {
+/** `--demo`: the demo village in each season by day and by night. */
+const DEMO_TIMES = [
+  ['day', '12:00'],
+  ['night', '23:00'],
+]
+const VIEWS = {
+  desktop: { width: 1920, height: 1080 },
+  mobile: { width: 390, height: 844 },
+} as const
+
+type Hit = { key: string; x: number; y: number; w: number; h: number }
+// Plain strings: avoids tsx helper injection (__name) inside the page context.
+const rv = <T>(page: Page, expr: string): Promise<T> =>
+  page.evaluate(`(() => { const rv = window.__rv; return ${expr}; })()`) as Promise<T>
+
+async function ready(page: Page, url: string): Promise<void> {
   await page.goto(url)
   await page.waitForFunction(
     () => (window as unknown as { __rv?: { ready?: boolean } }).__rv?.ready === true,
   )
+}
+
+async function shoot(page: Page, url: string, file: string): Promise<void> {
+  await ready(page, url)
   await page.waitForTimeout(300)
   await page.screenshot({ path: file })
   console.log(file)
 }
 
+async function tapKey(page: Page, key: string): Promise<void> {
+  const b = await rv<Hit | undefined>(page, `rv.hit.find((h) => h.key === ${JSON.stringify(key)})`)
+  if (!b) throw new Error(`no ${key} on screen`)
+  await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2)
+  await page.waitForTimeout(100)
+}
+
+/** Taps until decor mode is `want` (a resident walking over a slot takes the tap first). */
+async function until(page: Page, want: string, act: () => Promise<void>): Promise<void> {
+  for (let n = 0; n < 60; n++) {
+    if ((await rv<string>(page, 'rv.mode')) === 'off') await tapKey(page, 'button')
+    await act()
+    if ((await rv<string>(page, 'rv.mode')) === want) return
+    await page.waitForTimeout(400)
+  }
+  throw new Error(`decor mode never became ${want}`)
+}
+
+/** `--decor`: the demo village as a save, decor mode with each of its three rows open. */
+async function shootDecor(browser: Browser, base: string, outDir: string): Promise<void> {
+  const ctx = await browser.newContext({ viewport: VIEWS.desktop, deviceScaleFactor: 1 })
+  const page = await ctx.newPage()
+  const at = encodeURIComponent(AT)
+  await ready(page, `${base}?demo=full&seed=1&at=${at}`)
+  // Enough of everything that every item shows lit.
+  const raw = await rv<string>(
+    page,
+    `JSON.stringify(Object.assign(rv.snapshot(), { inventory: { acorn: 999, glint: 99, heart: 99 } }))`,
+  )
+  await page.evaluate(`localStorage.setItem('rv.village', ${JSON.stringify(raw)})`)
+  await ready(page, `${base}?at=${at}`)
+  const rows: [string, () => Promise<void>][] = [
+    [
+      'build',
+      async () => {
+        const keys = await rv<string[]>(page, 'rv.hit.map((h) => h.key)')
+        const slot = keys.find((k) => k.startsWith('slot:'))
+        if (!slot) throw new Error('no empty slot')
+        await tapKey(page, slot)
+      },
+    ],
+    [
+      'artifact',
+      async () => {
+        const den = await rv<{ lane: number; i: number }>(
+          page,
+          `rv.artifacts.find((a) => a.kind === 'den')`,
+        )
+        await tapKey(page, `artifact:${den.lane}:${den.i}`)
+      },
+    ],
+    [
+      'resident',
+      async () => {
+        // Any resident; a slot mark over its feet would take the tap, so aim at the body.
+        const p = await rv<{ x: number; y: number }>(
+          page,
+          'rv.positions[Math.floor(Math.random() * rv.positions.length)]',
+        )
+        await page.mouse.click(p.x, p.y - 40)
+        await page.waitForTimeout(100)
+      },
+    ],
+  ]
+  for (const [want, act] of rows) {
+    await until(page, want, act)
+    await page.waitForTimeout(400) // the row fades in over 250 ms
+    const file = join(outDir, `decor-${want}.png`)
+    await page.screenshot({ path: file })
+    console.log(file)
+    await page.keyboard.press('Escape')
+  }
+  await ctx.close()
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   const skins = process.argv.includes('--skins')
+  const artifacts = process.argv.includes('--artifacts')
+  const demo = process.argv.includes('--demo')
+  const decor = process.argv.includes('--decor')
   const outDir = resolve(args.out ?? 'captures')
   mkdirSync(outDir, { recursive: true })
   let server: ChildProcess | undefined
@@ -46,7 +143,34 @@ async function main(): Promise<void> {
       })
       const page = await context.newPage()
       const at = encodeURIComponent(AT)
-      if (skins) {
+      if (demo) {
+        for (const [name, view] of Object.entries(VIEWS)) {
+          const ctx = await browser.newContext({ viewport: view, deviceScaleFactor: 1 })
+          const p = await ctx.newPage()
+          for (let s = 0; s < SEASON_DAYS.length; s++) {
+            for (const [phase, time] of DEMO_TIMES) {
+              const t = encodeURIComponent(`${SEASON_DAYS[s]}T${time}`)
+              const file = join(outDir, `demo-${SEASON_NAMES[s]}-${phase}-${name}.png`)
+              await shoot(p, `${base}?demo=full&seed=1&at=${t}&still=1`, file)
+            }
+          }
+          await ctx.close()
+        }
+      } else if (decor) {
+        await shootDecor(browser, base, outDir)
+      } else if (artifacts) {
+        // 14 pictures x 4 seasons at a whole-pixel scale.
+        const wide = await browser.newContext({
+          viewport: { width: 2900, height: 1000 },
+          deviceScaleFactor: 1,
+        })
+        await shoot(
+          await wide.newPage(),
+          `${base}?sheet=artifacts&at=${at}&still=1`,
+          join(outDir, 'sheet-artifacts.png'),
+        )
+        await wide.close()
+      } else if (skins) {
         // 25 species x 8 skins at whole-pixel scale 2 (cells 48x40).
         const wide = await browser.newContext({
           viewport: { width: 2900, height: 1000 },
