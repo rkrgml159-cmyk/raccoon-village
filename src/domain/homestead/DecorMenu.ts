@@ -306,6 +306,22 @@ export function slotBox(
   return { key, x: x0, y: y0, w: x1 - x0, h: y1 - y0 }
 }
 
+/**
+ * `b` kept clear of `control` (judged first, so it would take that part of the taps): when they
+ * overlap, `b` ends at the control's top and reaches up to stay at least MIN_TOUCH tall.
+ */
+export function clearOf(b: Box, control: Box): Box {
+  const apart =
+    b.x >= control.x + control.w ||
+    control.x >= b.x + b.w ||
+    b.y >= control.y + control.h ||
+    control.y >= b.y + b.h
+  if (apart) return b
+  const y1 = Math.min(b.y + b.h, control.y)
+  const y0 = Math.min(b.y, y1 - MIN_TOUCH)
+  return { ...b, y: y0, h: y1 - y0 }
+}
+
 /** First box under (x, y): callers list them front to back. */
 export function hitAt(boxes: readonly Box[], x: number, y: number): Box | undefined {
   return boxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)

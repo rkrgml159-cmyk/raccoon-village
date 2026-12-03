@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   MIN_TOUCH,
   buttonBox,
+  clearOf,
   counterBoxes,
   hitAt,
   layoutRow,
@@ -9,6 +10,8 @@ import {
   tapOf,
   type Box,
 } from '@domain/homestead/DecorMenu'
+import { slotX } from '@domain/homestead/Slots'
+import { LANES } from '@domain/village/Lanes'
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1920, height: 1080 }
@@ -115,5 +118,52 @@ describe('hitAt / tapOf', () => {
     expect(tapOf('slot:2:4')).toEqual({ t: 'slot', at: { lane: 2, i: 4 } })
     expect(tapOf('artifact:0:1')).toEqual({ t: 'artifact', at: { lane: 0, i: 1 } })
     expect(tapOf('nonsense')).toEqual({ t: 'outside' })
+  })
+})
+
+describe('clearOf', () => {
+  // Slot ground points on screen, as the scene's camera puts them (portrait: zoom 2 about 0.6 h).
+  const grounds = (v: { width: number; height: number }) => {
+    const portrait = v.width / v.height < 1.2
+    const visible = portrait ? ([0.25, 0.75] as const) : ([0.05, 0.95] as const)
+    const zoom = portrait ? 2 : 1
+    const cy = portrait ? v.height * 0.6 : v.height / 2
+    const out: { key: string; x: number; y: number }[] = []
+    for (let lane = 0; lane < 3; lane++)
+      for (let i = 0; i < 5; i++)
+        out.push({
+          key: `slot:${lane}:${i}`,
+          x: (slotX(i, visible) * v.width - v.width / 2) * zoom + v.width / 2,
+          y: (LANES[lane].y * v.height - cy) * zoom + v.height / 2,
+        })
+    return out
+  }
+
+  it('gives every slot on a 390x844 phone a 44x44 area the leaf button does not cover', () => {
+    const button = buttonBox(PHONE)
+    for (const g of grounds(PHONE)) {
+      const b = clearOf(slotBox(g.key, g.x, g.y), button)
+      expect(overlap(b, button)).toBe(false)
+      expect(b.w).toBeGreaterThanOrEqual(MIN_TOUCH)
+      expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
+      expect(inside(b, PHONE)).toBe(true)
+    }
+  })
+
+  it('also clears a building box on a covered slot', () => {
+    const button = buttonBox(PHONE)
+    const g = grounds(PHONE).find((s) => s.key === 'slot:2:4')!
+    const bounds = { x: g.x - 30, y: g.y - 60, w: 60, h: 60 }
+    const b = clearOf(slotBox('artifact:2:4', g.x, g.y, bounds), button)
+    expect(overlap(b, button)).toBe(false)
+    expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
+  })
+
+  it('leaves boxes on a 1280x720 screen as they were', () => {
+    const v = { width: 1280, height: 720 }
+    for (const g of grounds(v)) {
+      const b = slotBox(g.key, g.x, g.y)
+      expect(clearOf(b, buttonBox(v))).toEqual(b)
+    }
   })
 })

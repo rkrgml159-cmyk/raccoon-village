@@ -4,6 +4,7 @@ import {
   COUNTER_DIGITS,
   COUNTER_PX,
   buttonBox,
+  clearOf,
   counterBoxes,
   digitsWidth,
   hitAt,
@@ -40,6 +41,7 @@ const RADIUS = 6
 const MAX_COUNT = 10 ** COUNTER_DIGITS - 1
 
 type Rect = { x: number; y: number; w: number; h: number }
+const bottom = (b: Rect): number => b.y + b.h
 
 export interface DecorSlot {
   at: SlotRef
@@ -170,7 +172,7 @@ export class DecorLayer {
     const on = v.state.mode !== 'off'
     const button = buttonBox(view)
     this.button.setPosition(button.x, button.y)
-    this.syncMarks(v, on)
+    this.syncMarks(v, on, button)
     this.syncCounters(v.inventory, view, on)
     const row = layoutRow(
       v.items.map((i) => i.key),
@@ -178,7 +180,7 @@ export class DecorLayer {
       button,
     ).map((b) => ({ ...b, key: `item:${b.key}` }))
     this.syncRow(v, row)
-    const world = on ? this.worldBoxes(v.slots) : []
+    const world = on ? this.worldBoxes(v.slots, button) : []
     this.boxes = [button, ...row, ...world]
     this.controls = 1 + row.length
     return this.boxes
@@ -204,8 +206,8 @@ export class DecorLayer {
     if (this.enabled) this.onTap({ t: 'esc' })
   }
 
-  /** Slots and buildings, front lane first (it is drawn in front). */
-  private worldBoxes(slots: DecorSlot[]): Box[] {
+  /** Slots and buildings, front lane first (it is drawn in front), clear of the button. */
+  private worldBoxes(slots: DecorSlot[], button: Box): Box[] {
     return [...slots]
       .sort((a, b) => b.at.lane - a.at.lane)
       .map((s) =>
@@ -216,9 +218,10 @@ export class DecorLayer {
           s.empty ? undefined : s.bounds,
         ),
       )
+      .map((b) => clearOf(b, button))
   }
 
-  private syncMarks(v: DecorView, on: boolean): void {
+  private syncMarks(v: DecorView, on: boolean, button: Box): void {
     const chosen = 'at' in v.state ? v.state.at : undefined
     v.slots.forEach((s, n) => {
       let mark = this.marks[n]
@@ -230,7 +233,8 @@ export class DecorLayer {
       const lit = chosen !== undefined && sameSlot(chosen, s.at)
       mark
         .setVisible(on && s.empty)
-        .setPosition(s.x, s.y)
+        // A slot under the button shows its mark (and tap area) just above the button.
+        .setPosition(s.x, Math.min(s.y, bottom(clearOf(slotBox('', s.x, s.y), button))))
         .setScale(SLOT_PX)
         .setAlpha(lit ? 1 : SLOT_ALPHA)
     })
