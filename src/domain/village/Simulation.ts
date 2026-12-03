@@ -6,6 +6,9 @@ import {
   type NeedKey,
   type Needs,
 } from '../mind/Needs'
+import { gain, type Resource } from '../economy/Inventory'
+import type { EconomyRules } from '../economy/Rules'
+import { emptyHome, regenStock, type Homestead } from '../homestead/Homestead'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
@@ -24,6 +27,7 @@ import {
 } from '../social/Duets'
 import { RelationTable, bandOf, pairKey } from '../social/Relations'
 import type { Phase } from '../time/DateContext'
+import { HOME_ACTS, HOME_BUSY, homeWeights, pickSlot, stepHomeAct } from './Homesteading'
 import { clampX } from './Lanes'
 
 export interface Mind {
@@ -32,11 +36,14 @@ export interface Mind {
   iconShown: Set<NeedKey>
 }
 
+/** A duet plus whether the pair had never met when it started. */
+export type SimDuet = Duet & { firstMeeting?: boolean }
+
 export interface VillageState {
   residents: Resident[]
   minds: Record<string, Mind>
   relations: RelationTable
-  duets: Duet[]
+  duets: SimDuet[]
   /** pairKey -> simMs the last duet of the pair ended (pacing follows the village clock). */
   lastDuetAt: Record<string, number>
   /** pairKey -> realMs until which the pair avoids each other. */
@@ -54,6 +61,8 @@ export interface VillageState {
   realMs: number
   nextDuetId: number
   duetLog: { type: DuetType; a: string; b: string; at: number }[]
+  /** Read and changed only when `SimEnv.rules` is set (play mode). */
+  home: Homestead
 }
 
 export interface SimEnv {
@@ -63,6 +72,11 @@ export interface SimEnv {
   profileOf: (species: string) => Profile
   nocturnalOf: (species: string) => boolean
   traitTable: TraitTable
+  /** Play mode only. Without it the village never reads `home` nor draws extra rng. */
+  rules?: EconomyRules
+  /** Centre x of slot column `i` on screen; homestead acts need it. */
+  slotX?: (i: number) => number
+  stashX?: number
 }
 
 export type IconKind = NeedKey | 'heart' | 'anger' | 'sparkle' | 'leaf' | 'question'
@@ -74,6 +88,9 @@ export type SimEvent =
   | { kind: 'duetEnd'; duet: Duet }
   | { kind: 'icon'; id: string; icon: IconKind }
   | { kind: 'speak'; id: string; duet: Duet }
+  | { kind: 'gain'; id: string; resource: Resource }
+  | { kind: 'deliver'; id: string; load: 'acorn' | 'glint'; amount: number }
+  | { kind: 'join'; id: string }
 
 export const MAX_DUETS = 3
 export const PAIR_COOLDOWN_MS = 60_000
@@ -110,6 +127,7 @@ export function createVillageState(residents: Resident[], seed: number): Village
     realMs: 0,
     nextDuetId: 0,
     duetLog: [],
+    home: emptyHome(seed, { acorn: 0, glint: 0, heart: 0 }),
   }
 }
 
@@ -131,6 +149,8 @@ function cloneState(s: VillageState): VillageState {
     realMs: s.realMs,
     nextDuetId: s.nextDuetId,
     duetLog: [...s.duetLog],
+    // Homestead updates always build new objects, so sharing the reference is safe.
+    home: s.home,
   }
 }
 
@@ -158,6 +178,7 @@ function withoutTarget(r: Resident): Resident {
 function toIdle(r: Resident): Resident {
   const out: Resident = { ...withoutTarget(r), state: 'idle', stateT: IDLE_AFTER_MS }
   delete out.duetId
+  delete out.errand
   return out
 }
 
@@ -178,6 +199,12 @@ export function stepVillage(
   const duetEvents: SimEvent[] = []
   const stateEvents: SimEvent[] = []
   const iconEvents: SimEvent[] = []
+  const homeEvents: SimEvent[] = []
+  const rules = env.rules
+  const gainOne = (id: string, resource: Resource): void => {
+    s.home = { ...s.home, inventory: gain(s.home.inventory, resource, 1) }
+    homeEvents.push({ kind: 'gain', id, resource })
+  }
   // Steps: 1 needs/clock, 2 duets, 3 free residents, 4 relief + state events, 5 need icons.
   const startStates = new Map(s.residents.map((r) => [r.id, r.state]))
   const index = new Map(s.residents.map((r, i) => [r.id, i]))
@@ -195,6 +222,7 @@ export function stepVillage(
   s.relations.decay(simDt)
   s.simMs += simDt
   s.realMs += dtMs
+  if (rules) s.home = regenStock(s.home, simDt, rules)
 
   // (2) duets
   const released = new Set<string>()
@@ -220,15 +248,37 @@ export function stepVillage(
     const before = s.residents[i]
     if (before.state === 'duet' || released.has(before.id)) continue
     const m = s.minds[before.id]
-    const noct = isNocturnal(m, before.species, env)
     const profile = env.profileOf(before.species)
+    if (HOME_ACTS.includes(before.state)) {
+      if (!rules || !env.slotX) {
+        s.residents[i] = toIdle(before)
+        continue
+      }
+      const ctx = {
+        home: s.home,
+        rules,
+        slotX: env.slotX,
+        walkSpeed: profile.walkSpeed,
+        walkRange: walkRangeOf(before.id),
+      }
+      const step = stepHomeAct(before, dtMs, ctx, rng)
+      s.home = step.home
+      s.residents[i] = step.next ?? toIdle(before)
+      if (step.gained) {
+        m.needs = relieve(m.needs, rules.relief[step.gained.act])
+        homeEvents.push({ kind: 'gain', id: before.id, resource: step.gained.resource })
+      }
+      continue
+    }
+    const noct = isNocturnal(m, before.species, env)
     const base =
       effectivePhase(env.phase, noct) === 'night' ? profile.weights.night : profile.weights.default
+    const extra = rules && env.slotX ? homeWeights(s.home, rules) : undefined
     const ctx: AIContext = {
       phase: env.phase,
       walkRange: walkRangeOf(before.id),
       profile,
-      weights: composeWeights(base, m.needs, m.traits, env.traitTable),
+      weights: composeWeights(base, m.needs, m.traits, env.traitTable, extra),
       targetXOf: (id) => (index.has(id) ? res(id).x : undefined),
     }
     let cur = tick(before, dtMs, ctx, rng)
@@ -238,11 +288,25 @@ export function stepVillage(
       const target = findTarget(s, cur, rng)
       cur = target === undefined ? toIdle(cur) : { ...cur, targetId: target }
     }
+    if (cur.state === 'errand' && before.state !== 'errand') {
+      const act = cur.errand?.act
+      const at =
+        rules && env.slotX && (act === 'gather' || act === 'peek')
+          ? pickSlot(s.home, act, cur, env.slotX)
+          : undefined
+      cur =
+        rules && act && at ? { ...cur, errand: { act, at }, stateT: rules.errandMs } : toIdle(cur)
+    }
     s.residents[i] = cur
     if (cur.state === 'approach' && cur.stateT <= 0 && cur.targetId !== undefined) {
       const b = res(cur.targetId)
       if (inReach(cur.x, b.x)) {
-        if (s.duets.length < MAX_DUETS && b.state !== 'duet' && b.state !== 'sleep') {
+        if (
+          s.duets.length < MAX_DUETS &&
+          b.state !== 'duet' &&
+          b.state !== 'sleep' &&
+          !HOME_BUSY.includes(b.state)
+        ) {
           beginDuet(s, cur, b, env, rng, duetEvents, put)
         } else {
           s.residents[i] = toIdle(cur)
@@ -265,6 +329,7 @@ export function stepVillage(
     const relief = RELIEF_ON_LEAVE[was]
     if (relief && (changed || ended.has(r.id))) {
       s.minds[r.id].needs = relieve(s.minds[r.id].needs, relief)
+      if (was === 'forage' && rules && rng() < rules.forageAcornChance) gainOne(r.id, 'acorn')
     }
     if (changed) stateEvents.push({ kind: 'state', id: r.id, state: r.state })
     if (changed && r.state === 'forage') iconEvents.push({ kind: 'icon', id: r.id, icon: 'leaf' })
@@ -278,7 +343,7 @@ export function stepVillage(
     for (const icon of fire) iconEvents.push({ kind: 'icon', id: r.id, icon })
   }
 
-  return { state: s, events: [...duetEvents, ...stateEvents, ...iconEvents] }
+  return { state: s, events: [...duetEvents, ...stateEvents, ...homeEvents, ...iconEvents] }
 }
 
 function findTarget(s: VillageState, self: Resident, rng: () => number): string | undefined {
@@ -324,7 +389,10 @@ function beginDuet(
   if (type === 'share' && s.minds[b.id].needs.hunger < s.minds[a.id].needs.hunger) {
     ;[a, b] = [b, a]
   }
-  const duet = startDuet(`duet-${s.nextDuetId++}`, type, a.id, b.id, rng)
+  const duet: SimDuet = {
+    ...startDuet(`duet-${s.nextDuetId++}`, type, a.id, b.id, rng),
+    firstMeeting: ctx.firstMeeting,
+  }
   const seat = (r: Resident, other: Resident): Resident => ({
     ...withoutTarget(r),
     state: 'duet',
@@ -368,7 +436,7 @@ function stepDuet(
 
 function endDuet(
   s: VillageState,
-  duet: Duet,
+  duet: SimDuet,
   events: SimEvent[],
   icons: SimEvent[],
   released: Set<string>,
@@ -379,8 +447,8 @@ function endDuet(
   const ma = s.minds[duet.a]
   const mb = s.minds[duet.b]
   const outcome = DUET_RULES[duet.type].outcome(ma, mb)
-  // Only completed duets add a relation, so "no relation yet" means this was the first meeting.
-  const firstMeeting = !s.relations.has(duet.a, duet.b)
+  // `met` is filled when a duet starts, so the duet carries whether the pair was new then.
+  const firstMeeting = duet.firstMeeting === true
   const rel = s.relations.add(duet.a, duet.b, outcome.relation)
   ma.needs = relieve(ma.needs, outcome.a)
   mb.needs = relieve(mb.needs, outcome.b)

@@ -349,4 +349,39 @@ describe('UtilityAI', () => {
     expect(spriteStateOf('duet')).toBe('idle')
     expect(spriteStateOf('sit')).toBe('sit')
   })
+
+  it('spriteStateOf maps the homestead states', () => {
+    expect(spriteStateOf('errand')).toBe('walk')
+    expect(spriteStateOf('carry')).toBe('walk')
+    expect(spriteStateOf('gather')).toBe('shake')
+    expect(spriteStateOf('peek')).toBe('interact_a')
+  })
+
+  it('chooseNext leaves gather and peek out unless their weight is positive', () => {
+    const zero = { ...W.default, gather: 0, peek: 0 }
+    for (let i = 0; i < 200; i++) {
+      expect(['gather', 'peek']).not.toContain(chooseNext('idle', [], zero, mulberry32(i)))
+    }
+    // same draws and same pick as weights without the keys, including the rng ~ 1 fallback
+    for (const roll of [0, 0.3, 0.7, 0.999999999]) {
+      expect(chooseNext('idle', [], zero, () => roll)).toBe(
+        chooseNext('idle', [], W.default, () => roll),
+      )
+    }
+    const only = { idle: 0, walk: 0, sit: 0, sleep: 0, forage: 0, approach: 0, peek: 1 }
+    expect(chooseNext('idle', [], only, () => 0.5, false)).toBe('peek')
+  })
+
+  it('picking gather or peek starts an errand without a target', () => {
+    const w = { idle: 0, walk: 0, sit: 0, sleep: 0, forage: 0, approach: 0, gather: 1 }
+    const r = tick(
+      { ...createResident('a', 0.5), stateT: 1 },
+      10,
+      { ...ctx, weights: w },
+      () => 0.5,
+    )
+    expect(r.state).toBe('errand')
+    expect(r.errand).toEqual({ act: 'gather' })
+    expect(r.history).toEqual(['idle'])
+  })
 })

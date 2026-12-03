@@ -36,6 +36,8 @@ export interface Weights {
   sleep: number
   forage?: number
   approach?: number
+  gather?: number
+  peek?: number
 }
 
 export interface SpeciesDef {

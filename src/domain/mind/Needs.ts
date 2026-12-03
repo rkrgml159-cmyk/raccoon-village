@@ -40,6 +40,7 @@ export function advanceNeeds(
   mods: Partial<Record<NeedKey, number>>,
 ): Needs {
   const out = { ...n }
+  if (!Number.isFinite(simDtMs) || simDtMs < 0) return out
   for (const k of KEYS) out[k] = clamp01(n[k] + (simDtMs / NEED_FULL_MS[k]) * (mods[k] ?? 1))
   return out
 }

@@ -1,7 +1,6 @@
 import type { Phase } from '../time/DateContext'
 import { clampX } from '../village/Lanes'
 import type { Weights, SpeciesDef } from '../sprites/types'
-import type { FullWeights } from '../mind/Weights'
 import { DEFAULT_EXTRA } from '../mind/Weights'
 import type { Resident, ResidentState } from './Resident'
 
@@ -16,7 +15,7 @@ export interface AIContext {
   walkRange: readonly [number, number]
   profile: Profile
   /** Composed weights; replace profile weights when present. */
-  weights?: FullWeights
+  weights?: Weights
   targetXOf?: (id: string) => number | undefined
 }
 
@@ -37,7 +36,8 @@ export const DURATION_MS = {
 }
 export const REACH = 0.06
 
-const STATES: ResidentState[] = ['idle', 'walk', 'sit', 'sleep', 'forage', 'approach']
+const STATES = ['idle', 'walk', 'sit', 'sleep', 'forage', 'approach'] as const
+const ERRAND_ACTS = ['gather', 'peek'] as const
 const UNTRACKED: ResidentState[] = ['duet', 'approach']
 const HISTORY_SIZE = 3
 
@@ -65,14 +65,15 @@ export function chooseNext(
   allowApproach = true,
 ): ResidentState {
   const last = history[history.length - 1]
-  const candidates = STATES.filter((s) => {
+  // Homestead acts join only with a positive weight, so villages without them roll as before.
+  const homeActs = ERRAND_ACTS.filter((s) => (weights[s] ?? 0) > 0)
+  const candidates = [...STATES, ...homeActs].filter((s) => {
     if (prev === s && last === s) return false
     if (s === 'walk' && prev === 'walk') return false
     if (s === 'approach' && !allowApproach) return false
     return true
   })
-  const w = (s: ResidentState): number =>
-    s === 'duet' ? 0 : (weights[s] ?? DEFAULT_EXTRA[s as 'forage' | 'approach'])
+  const w = (s: keyof Weights): number => weights[s] ?? DEFAULT_EXTRA[s as 'forage' | 'approach']
   const total = candidates.reduce((sum, s) => sum + w(s), 0)
   let roll = rng() * total
   for (const s of candidates) {
@@ -111,6 +112,12 @@ function startState(r: Resident, ctx: AIContext, rng: () => number): Resident {
       facing: targetX < r.x ? 'left' : 'right',
       history,
     }
+  }
+  if (next === 'gather' || next === 'peek') {
+    // The village picks the building and the timer (see stepVillage), like approach -> duet.
+    const out: Resident = { ...r, state: 'errand', errand: { act: next }, stateT: 0, history }
+    delete out.targetX
+    return out
   }
   const out: Resident = {
     ...r,
