@@ -61,3 +61,45 @@
 | 3 | 21.5 / 15 / 0.70 | 1.5 / 1 / 0.67 | 134.5 / 96 / 0.71 |
 | 4 | 19.5 / 15 / 0.77 | 1.5 / 1 / 0.67 | 154 / 96 / 0.62 |
 | 5 | 20 / 15 / 0.75 | 1.5 / 1 / 0.67 | 140 / 96 / 0.69 |
+
+## 월페이퍼 전력
+
+**미측정(클라우드 세션 필요).** 이 PC 의 로컬 수치는 M2b(클라우드 SwiftShader)와 비교할 수 없어 재지 않았다. 숫자를 적지 않는다.
+
+- 한계: `/w/?n=30&seed=1` 10분의 활성 평균이 M2b 의 20.646 cpu_s/30s 의 1.1배, 즉 **22.71 cpu_s/30s 이하**. 숨김 ÷ 활성 **< 10%**.
+- 명령: `npm run measure:wall -- --n=30` (기준 비교), `npm run measure:wall -- --demo` (`/w/?demo=full&seed=1`, 12명 + 건물 6종 + 스킨 8종 — 새 기준값으로 기록).
+- 건물·스킨 때문에 늘어난 것: 스킨 조합 텍스처는 `종족|변형|스킨조합` 키로 한 번만 합성해 캐시하므로 스프라이트 수는 늘지 않는다. 결과는 클라우드 측정 뒤 이 절에 적는다.
+
+## 시험 (2026-12-04, feat/m2c-homestead 814809b)
+
+| 항목 | 결과 |
+|---|---|
+| `npm test` (vitest) | 1050 통과, 57파일 |
+| `npm run test:cov` `src/domain` | statements 98.81% (2335/2363) · branches 97.03% (1668/1719) · functions 99.75% (414/415) · lines 99.42% (1893/1904) — 임계 90% 이상 |
+| `npm run build` | 통과. `boot-*.js` 1,838.03 kB (gzip 431.14 kB) — M2b 1,771.10 kB (gzip 410.46 kB) |
+| lint | `npx eslint . && npx prettier -c --end-of-line auto .` 통과(이 PC 는 `core.autocrlf=true` 라 `npm run lint` 의 `prettier -c .` 가 줄 끝으로 실패한다. CI(LF)는 `npm run lint` 그대로) |
+| e2e (Playwright, desktop + mobile) | 46 통과 · 2 건너뜀(쇼케이스는 desktop 전용, 듀엣 120초 시험은 desktop 전용) — M2b 는 14 통과 · 2 건너뜀. `tests/e2e/homestead.spec.ts` 16개 × 2 + `smoke.spec.ts` 8개 × 2 |
+
+e2e 는 4173 포트를 다른 프로젝트가 쓰고 있어 포트만 바꾼 설정(`.superpowers/sdd/2026-12-03-m2c-homestead/scratch/pw.config.ts`)으로 돌렸다.
+
+도메인 시험이 지키는 것: 경제 시뮬(`Pacing.test.ts` — 시드 5 × 17일, 첫 10분·1일차·7일차·다 채우는 날·막힘 없음·방치 대 접속), 스냅샷 왕복·`parseSnapshot` 거부와 부분 복구·`tests/unit/save/fixtures/v1.json`(만든 뒤 고치지 않는 v1 저장 예), 방치 계산 경계(0·1분·8시간·음수·NaN), 탭 주인(`Ownership`), 구경 마을 불변(`SpectatorGolden.test.ts` — M2c 이전 코드에서 뽑은 기대값).
+
+e2e 가 지키는 것: 새 마을(너구리 1마리·시작 도토리·버튼), 짓고 새로 고쳐도 그대로, 같은 프레임 두 번 탭해도 한 번만 지어짐, 2시간 비운 뒤 재고·carry, 깨진 저장(`rv.village.bad`), 쓰기 예외, 월페이퍼 읽기 전용(저장 있음·없음), 구경 매개변수가 저장을 안 건드림, 쓰다듬기 1마음, 스킨 입기·바꾸기·벗기(콘솔 오류 0), 초대 ❓, 두 탭, 데모 마을.
+
+## 알아 둘 것
+
+- `gather`·`peek` 는 주민의 직전 상태 기록(`history`)에 남지 않는다(끝나면 `idle` 로 돌아가 `idle` 이 기록된다). 그래서 "같은 상태 연속 금지"가 이 두 행동에는 걸리지 않는다.
+- 마음 수입이 지출보다 훨씬 크다(7일차 약 3,800, 14일차 약 13,500). 설계서 시작값에서도 같은 구조였고 `docs/decisions.md`·`10-open-questions.md` 에 올려 두었다.
+
+## 캡처와 기준 그림
+
+사람이 눈으로 확인하는 것(DoD 4)이다. 산출물은 `captures/`(git 무시)에 `npm run capture:sheet` 로 만든다.
+
+| 파일 | 만드는 명령 | 내용 |
+|---|---|---|
+| `captures/demo-<봄·여름·가을·겨울>-<day·night>-<desktop·mobile>.png` (16장) | `-- --demo` | `?demo=full` 계절 4 × 낮·밤 × 가로·세로 |
+| `captures/decor-build.png` · `decor-artifact.png` · `decor-resident.png` (3장) | `-- --decor` | 꾸미기 모드: 빈 칸 줄 · 건물 줄 · 스킨 줄 |
+| `captures/sheet-skins.png` | `-- --skins` | 25종 × 스킨 8종 |
+| `captures/sheet-artifacts.png` | `-- --artifacts` | 건물 그림 14장 × 4계절 |
+
+기준 그림 `tests/capture/baseline/`: 기존 5장(`play-desktop`·`play-mobile`·`showcase-desktop`·`wallpaper-desktop`·`wallpaper-mobile`)은 M2b 와 같다. 이번에 `demo-desktop.png`·`demo-mobile.png` 2장을 더했다. 이 둘이 ubuntu CI 에서도 같을지는 **PR 의 CI 에서 확인**한다(이 PC 에서만 만들었다).

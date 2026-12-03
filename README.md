@@ -7,7 +7,7 @@
 - 확정 결정 로그: [docs/decisions.md](docs/decisions.md)
 - 스택: Phaser 4 · TypeScript · Vite · Capacitor · Supabase (예정)
 
-현재 단계: **M2b 배포 완료**(2026-11-11, GitHub Pages, main 2b09d2d). 주민이 욕구와 성격으로 움직이고, 둘씩 만나 인사·수다·같이 앉기 등 8종 듀엣을 하며 관계가 쌓인다. 말은 종족어·속마음·아이콘 풍선으로만 보인다. 다음: M2c 살림.
+현재 단계: **M2c 구현 완료**(2026-12-04, feat/m2c-homestead — 전체 검토·PR·배포는 병합 전). 너구리 1마리와 빈 터에서 시작해 건물 6종을 놓고, 마음으로 주민을 초대하고, 스킨 8종을 입히고, 껐다 켜도 마을이 남으며, 돌아오면 주민이 모아 둔 것을 들고 나온다. 마지막 배포는 M2b(2026-11-11, main 2b09d2d). 다음: M3 서사.
 
 ## 로컬 실행
 ```
@@ -17,6 +17,7 @@ npm ci
 npm run dev        # /play
 npm run dev:wall   # /w/ (월페이퍼 모드)
 npm run capture:sheet -- --sheet=<종족 id>   # 시트 캡처 (--species=all, --bg=1 16조합, --portrait=1 1080×2400)
+npm run capture:sheet -- --demo              # ?demo=full 16장 (--skins, --artifacts 시트, --decor 꾸미기 3장도 같은 방식)
 ```
 
 ## 공개 URL
@@ -33,12 +34,14 @@ npm run capture:sheet -- --sheet=<종족 id>   # 시트 캡처 (--species=all, -
 | `debug` | `1`이면 디버그 텍스트 표시(주민별 욕구·특성, 진행 중 듀엣) |
 | `n` | 주민 수, 1~40 (기본 12) |
 | `species` | `all`이면 25종 쇼케이스 |
-| `sheet` | 종족 id를 주면 그 종족의 26프레임 시트 (예: `sheet=fox`) |
+| `sheet` | 종족 id를 주면 그 종족의 26프레임 시트 (예: `sheet=fox`). `skins`는 25종 × 스킨 8종, `artifacts`는 건물 그림 × 4계절 |
+| `demo` | `full`이면 주민 12명 + 건물 6종(숨숨집 1·2·3단계) + 스킨 8종을 나눠 입은 구경 마을(스크린샷·전력 측정·홍보용) |
 | `duet` | 듀엣 종류(`greet`·`chat`·`sitTogether`·`chase`·`share`·`groom`·`quarrel`·`makeUp`) 또는 `all`. 너구리 두 마리가 그 듀엣의 첫 장면으로 정지(스크린샷용) |
 
 ## 조작
-- 플레이(`/`): 주민을 탭하면 그 주민의 속마음 한 줄이 뜬다(관계에 따라 끝에 ❤/💧). 그 밖의 행동은 전부 자율.
-- 월페이퍼(`/w/`): 입력 없음. 10분마다 랜덤 주민의 속마음이 저절로 뜬다.
+- 플레이(`/`): 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)가 없으면 **저장된 마을**(없으면 너구리 1마리 + 빈 터). 주민을 탭하면 속마음 한 줄(관계에 따라 끝에 ❤/💧)이 뜨고, 3분에 한 번은 마음을 얻는다. 오른쪽 아래 잎 버튼이 꾸미기 모드: 빈 칸 탭 → 짓기, 건물 탭 → 옮기기·치우기·올리기·초대, 주민 탭 → 스킨. 자원 숫자는 이 모드 안에서만 보인다. 저장 키 `rv.village`.
+- 구경 매개변수가 붙은 `/`: 구경 마을(탭하면 속마음만, 저장을 읽지도 쓰지도 않음).
+- 월페이퍼(`/w/`): 입력 없음. 저장된 마을이 있으면 읽기 전용으로 보여 주고, 없으면 구경 마을. 10분마다 랜덤 주민의 속마음이 저절로 뜬다.
 
 ## M1 완료 기준
 - [x] 공개 URL `/w/`에서 현재 시간대·계절의 하늘과 너구리가 보이고 멍·걷기·앉기를 반복한다 — Pages 배포 성공(main 950e889, run 41633620005 verify+deploy 녹색). 같은 빌드에 대해 CI e2e가 `/w/` 상태 변화(멍→걷기/앉기)를 확인
@@ -63,3 +66,11 @@ npm run capture:sheet -- --sheet=<종족 id>   # 시트 캡처 (--species=all, -
 - [x] 도메인 커버리지 90%+, 실제 데이터 테스트, e2e 녹색, 72프레임 연결성 — statements 98.56% · branches 96.81% · functions 100% · lines 99.26%, vitest 423(34파일), e2e 14 통과 + 2 건너뜀
 - [x] 전력 PASS + 문서 갱신 + Pages 배포 — 전력 PASS(활성 20.646 cpu_s/30s, M2a 대비 0.94배, 숨김 0.1%), 문서 갱신 완료, main 2b09d2d(PR #5), run 42973747356 verify+deploy 녹색, deployment 7703610121 success
 
+## M2c 완료 기준
+- [x] 새 마을에서 숨숨집·나무를 짓고 두 번째 너구리를 초대할 수 있다 — e2e `homestead.spec.ts`, 경제 시뮬 첫 10분(`docs/metrics/M2c.md`)
+- [x] 껐다 켜도 주민·관계·건물·스킨·자원이 그대로, 저장이 깨져도 게임이 뜬다(`rv.village.bad`) — 단위(스냅샷 왕복·파싱) + e2e
+- [x] 2시간 비운 뒤 돌아오면 주민이 들고 나오고 창고가 늘어난다 — e2e(`savedAt` 을 과거로)
+- [ ] `?demo=full` 스크린샷에서 6종 건물·8종 스킨이 구분되고 스킨 시트 25종이 어색하지 않다 — 캡처는 `captures/` 에 만들었고 **사람 확인 대기**
+- [x] 경제 시뮬 시험 통과(다 채우는 날 14일차), `npm test` · `npm run build` · lint · e2e 통과, 도메인 커버리지 90%+ — vitest 1050(57파일), e2e 46 통과 + 2 건너뜀, statements 98.81% · branches 97.03% · functions 99.75% · lines 99.42%
+- [ ] 월페이퍼 전력 기준 — **미측정**(클라우드 세션 필요). 구경 모드·월페이퍼의 기존 동작과 기존 기준 그림 5장은 그대로(`demo-desktop`·`demo-mobile` 2장 추가)
+- [ ] `/code-review high`, `/security-review` — 병합 전 검토 대기. 문서 갱신은 완료

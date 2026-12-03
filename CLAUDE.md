@@ -32,13 +32,19 @@ npm run build            # tsc --noEmit && vite build
 npm run preview          # 빌드 결과 미리보기
 npm test                 # vitest
 npm run test:cov         # 커버리지 (src/domain 90%+)
-npm run lint             # eslint + prettier -c
+npm run lint             # eslint + prettier -c (Windows autocrlf PC: npx eslint . && npx prettier -c --end-of-line auto .)
 npm run e2e              # playwright smoke (mobile-portrait, desktop, wallpaper)
 npm run capture          # 스크린샷 베이스라인 갱신 (tests/capture/baseline)
 npm run capture:timelapse # 데브로그용 타임랩스 -> captures/
-npm run measure:wall     # 월페이퍼 CPU 측정 -> docs/metrics/
+npm run capture:sheet -- --demo|--decor|--skins|--artifacts   # M2c 캡처 -> captures/
+npm run measure:wall     # 월페이퍼 CPU 측정 -> docs/metrics/ (--n=30, --demo; 클라우드 세션에서만)
 npm run cap:ios / cap:android   # (M5)
 ```
+
+## 모드와 저장 (M2c)
+- `/` 에 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)가 없으면 **저장된 마을**(꾸미기 모드·쓰다듬기), 있으면 저장을 읽지도 쓰지도 않는 구경 마을. `/w/` 는 저장이 있으면 읽기 전용, 없으면 구경 마을.
+- 저장은 localStorage 키 `rv.village`(읽지 못한 원문은 `rv.village.bad`). 저장소 접근은 `src/app/store.ts` 한 곳. 값은 전부 `data/economy.json`.
+- `src/domain/**` 의 시각은 인자로 받는다(`Date.now()` 금지). 화면 숫자는 꾸미기 모드 안에서만(`?debug=1` 제외).
 
 ## 톤
 설명하지 않고 보여준다. 종족 간 우열·지배 없음(사람은 이웃이지 주인이 아니다). 비현실 생물·변이 없음. 숫자 팝업 대신 연출. 랭킹 없음.
