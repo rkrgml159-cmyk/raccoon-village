@@ -4,6 +4,9 @@ import traitsJson from '../../../data/behavior/traits.json'
 import thoughtsJson from '../../../data/dialogue/thoughts.json'
 import forbiddenJson from '../../../data/dialogue/forbidden.json'
 import uiJson from '../../../data/ui.json'
+import economyJson from '../../../data/economy.json'
+import artifactsJson from '../../../data/artifacts.json'
+import { validateRules } from '../economy/Rules'
 import { validateThoughts } from '../speech/Thoughts'
 import { validateTraitTable, type TraitTable } from '../mind/Traits'
 import type { PartDef, RigDef, SceneDef, SpeciesDef, TileDef } from './types'
@@ -51,3 +54,7 @@ export const UI = uiJson as {
   icons: Record<string, string>
   relationMarks: Record<string, string>
 }
+
+export const ECONOMY = validateRules(economyJson, artifactsJson)
+
+export const ARTIFACT_DEFS = ECONOMY.artifacts

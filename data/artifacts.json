@@ -1,0 +1,8 @@
+{
+  "den": { "max": 4, "stages": 3, "sprites": ["den-1", "den-2", "den-3"] },
+  "tree": { "max": 3, "stages": 1, "sprites": ["tree"] },
+  "well": { "max": 1, "stages": 1, "sprites": ["well"] },
+  "bench": { "max": 2, "stages": 1, "sprites": ["bench"] },
+  "lantern": { "max": 2, "stages": 1, "sprites": ["lantern"], "glow": "lantern-glow" },
+  "tunnel": { "max": 1, "stages": 1, "sprites": ["tunnel"] }
+}
