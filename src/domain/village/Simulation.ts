@@ -8,7 +8,8 @@ import {
 } from '../mind/Needs'
 import { gain, type Resource } from '../economy/Inventory'
 import type { EconomyRules } from '../economy/Rules'
-import { emptyHome, regenStock, type Homestead } from '../homestead/Homestead'
+import { artifactAt, emptyHome, regenStock, type Homestead } from '../homestead/Homestead'
+import type { SlotRef } from '../homestead/Slots'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
@@ -27,7 +28,17 @@ import {
 } from '../social/Duets'
 import { RelationTable, bandOf, pairKey } from '../social/Relations'
 import type { Phase } from '../time/DateContext'
-import { HOME_ACTS, HOME_BUSY, homeWeights, pickSlot, stepHomeAct } from './Homesteading'
+import {
+  HOME_ACTS,
+  HOME_BUSY,
+  bedsLeft,
+  benchX,
+  duetHeart,
+  homeWeights,
+  pickDen,
+  pickSlot,
+  stepHomeAct,
+} from './Homesteading'
 import { clampX } from './Lanes'
 
 export interface Mind {
@@ -179,7 +190,43 @@ function toIdle(r: Resident): Resident {
   const out: Resident = { ...withoutTarget(r), state: 'idle', stateT: IDLE_AFTER_MS }
   delete out.duetId
   delete out.errand
+  delete out.hidden
   return out
+}
+
+/** Out of the den: no longer hidden and no bed held. */
+function leaveDen(r: Resident): Resident {
+  const out: Resident = { ...r }
+  delete out.errand
+  delete out.hidden
+  return out
+}
+
+/** Beds of the den at `at` still free: its stage minus residents walking to it or asleep in it. */
+export function freeBeds(state: VillageState, at: SlotRef): number {
+  return bedsLeft(state.home, state.residents, at)
+}
+
+/**
+ * Petting gives one heart per resident every `heart.petEveryMs` of real time (`nowMs`, from the
+ * app). Unknown, hidden or a bad time: `got: false` and the same state.
+ */
+export function pet(
+  state: VillageState,
+  id: string,
+  nowMs: number,
+  rules: EconomyRules,
+): { state: VillageState; got: boolean } {
+  const r = state.residents.find((x) => x.id === id)
+  const last = state.home.pettedAt[id]
+  const tooSoon = last !== undefined && nowMs - last < rules.heart.petEveryMs
+  if (!r || r.hidden || !Number.isFinite(nowMs) || tooSoon) return { state, got: false }
+  const home: Homestead = {
+    ...state.home,
+    inventory: gain(state.home.inventory, 'heart', 1),
+    pettedAt: { ...state.home.pettedAt, [id]: nowMs },
+  }
+  return { state: { ...state, home }, got: true }
 }
 
 const faceToward = (from: number, to: number, keep: 'left' | 'right'): 'left' | 'right' =>
@@ -226,7 +273,7 @@ export function stepVillage(
 
   // (2) duets
   const released = new Set<string>()
-  const remaining: Duet[] = []
+  const remaining: SimDuet[] = []
   for (const d of s.duets) {
     const prevStep = d.step
     const { duet, finished } = advanceDuet(d, dtMs)
@@ -236,7 +283,7 @@ export function stepVillage(
       }
       remaining.push(duet)
     } else {
-      endDuet(s, duet, duetEvents, iconEvents, released, res, put)
+      endDuet(s, duet, rules, duetEvents, iconEvents, released, res, put)
     }
   }
   s.duets = remaining
@@ -281,9 +328,13 @@ export function stepVillage(
       weights: composeWeights(base, m.needs, m.traits, env.traitTable, extra),
       targetXOf: (id) => (index.has(id) ? res(id).x : undefined),
     }
-    let cur = tick(before, dtMs, ctx, rng)
+    // A den sleeper whose den is gone or moved shows up again where it is, still asleep.
+    const denAt = rules && before.errand?.act === 'sleep' ? before.errand.at : undefined
+    const self = denAt && artifactAt(s.home, denAt)?.kind !== 'den' ? leaveDen(before) : before
+    let cur = tick(self, dtMs, ctx, rng)
     // A state ended when the name changed or tick restarted it (stateT jumped above the countdown).
     if (cur.state !== before.state || cur.stateT > before.stateT - dtMs) ended.add(before.id)
+    if (rules && self.errand && ended.has(before.id)) cur = leaveDen(cur)
     if (cur.state === 'approach' && before.state !== 'approach') {
       const target = findTarget(s, cur, rng)
       cur = target === undefined ? toIdle(cur) : { ...cur, targetId: target }
@@ -298,6 +349,14 @@ export function stepVillage(
         rules && act && at ? { ...cur, errand: { act, at }, stateT: rules.errandMs } : toIdle(cur)
     }
     s.residents[i] = cur
+    // A new sleep claims a free bed at once and walks there; without one it sleeps in place.
+    if (rules && env.slotX && cur.state === 'sleep' && ended.has(cur.id)) {
+      const at = pickDen(s.home, s.residents, cur.x, env.slotX)
+      if (at) {
+        cur = { ...cur, state: 'errand', errand: { act: 'sleep', at }, stateT: rules.errandMs }
+        s.residents[i] = cur
+      }
+    }
     if (cur.state === 'approach' && cur.stateT <= 0 && cur.targetId !== undefined) {
       const b = res(cur.targetId)
       if (inReach(cur.x, b.x)) {
@@ -383,6 +442,11 @@ function beginDuet(
       quarrelAgo !== undefined && quarrelAgo >= MAKEUP_WINDOW[0] && quarrelAgo <= MAKEUP_WINDOW[1],
     table: env.traitTable,
   }
+  const { rules, slotX } = env
+  if (rules && slotX) {
+    ctx.bench = s.home.artifacts.some((x) => x.kind === 'bench' && x.lane === approacher.lane)
+    ctx.benchSit = rules.benchSit
+  }
   let a = approacher
   let b = target
   const type = chooseDuetType(s.minds[a.id], s.minds[b.id], ctx, rng)
@@ -393,12 +457,18 @@ function beginDuet(
     ...startDuet(`duet-${s.nextDuetId++}`, type, a.id, b.id, rng),
     firstMeeting: ctx.firstMeeting,
   }
+  // sitTogether that starts by a bench on the lane sits on it, side by side.
+  const bx =
+    type === 'sitTogether' && rules && slotX
+      ? benchX(s.home, approacher.lane, (a.x + b.x) / 2, slotX)
+      : undefined
   const seat = (r: Resident, other: Resident): Resident => ({
     ...withoutTarget(r),
     state: 'duet',
     duetId: duet.id,
     stateT: duet.durationMs,
     facing: faceToward(r.x, other.x, r.facing),
+    ...(bx === undefined ? {} : { x: bx }),
   })
   put(seat(a, b))
   put(seat(b, a))
@@ -437,6 +507,7 @@ function stepDuet(
 function endDuet(
   s: VillageState,
   duet: SimDuet,
+  rules: EconomyRules | undefined,
   events: SimEvent[],
   icons: SimEvent[],
   released: Set<string>,
@@ -488,6 +559,13 @@ function endDuet(
     s.quarrelAt[key] = s.realMs
   } else if (duet.type === 'makeUp') {
     delete s.quarrelAt[key]
+  }
+  if (rules && duet.type !== 'quarrel') {
+    const home = duetHeart(s.home, key, s.simMs, rules)
+    if (home) {
+      s.home = home
+      events.push({ kind: 'gain', id: duet.a, resource: 'heart' })
+    }
   }
   s.duetLog.push({ type: duet.type, a: duet.a, b: duet.b, at: s.simMs })
   if (s.duetLog.length > DUET_LOG_CAP) s.duetLog.splice(0, s.duetLog.length - DUET_LOG_CAP)

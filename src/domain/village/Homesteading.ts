@@ -1,9 +1,9 @@
 import { gain, type Resource } from '../economy/Inventory'
 import type { ArtifactKind, EconomyRules } from '../economy/Rules'
 import { artifactAt, type Artifact, type Homestead } from '../homestead/Homestead'
-import type { SlotRef } from '../homestead/Slots'
+import { sameSlot, type SlotRef } from '../homestead/Slots'
 import type { Resident, ResidentState } from '../resident/Resident'
-import { REACH } from '../resident/UtilityAI'
+import { DURATION_MS, REACH } from '../resident/UtilityAI'
 import { clampX } from './Lanes'
 
 export type HomeAct = 'gather' | 'peek'
@@ -13,9 +13,67 @@ export const HOME_ACTS: readonly ResidentState[] = ['errand', 'gather', 'peek']
 /** Residents in these states are not pulled into a duet. */
 export const HOME_BUSY: readonly ResidentState[] = ['errand', 'gather', 'peek', 'carry']
 
-const KIND: Record<HomeAct, ArtifactKind> = { gather: 'tree', peek: 'well' }
+const KIND: Record<HomeAct | 'sleep', ArtifactKind> = {
+  gather: 'tree',
+  peek: 'well',
+  sleep: 'den',
+}
 
 const isHomeAct = (act: string): act is HomeAct => act === 'gather' || act === 'peek'
+
+/** Beds of the den at `at` not yet claimed by a resident walking to it or sleeping in it. */
+export function bedsLeft(home: Homestead, residents: readonly Resident[], at: SlotRef): number {
+  const art = artifactAt(home, at)
+  if (art?.kind !== 'den') return 0
+  const taken = residents.filter(
+    (r) => r.errand?.act === 'sleep' && r.errand.at !== undefined && sameSlot(r.errand.at, at),
+  ).length
+  return (art.stage ?? 1) - taken
+}
+
+/** The nearest den (any lane: sleepers are hidden) that still has a bed. */
+export function pickDen(
+  home: Homestead,
+  residents: readonly Resident[],
+  x: number,
+  slotX: (i: number) => number,
+): SlotRef | undefined {
+  let best: Artifact | undefined
+  for (const a of home.artifacts) {
+    if (a.kind !== 'den' || bedsLeft(home, residents, a) < 1) continue
+    if (!best || Math.abs(slotX(a.i) - x) < Math.abs(slotX(best.i) - x)) best = a
+  }
+  return best && { lane: best.lane, i: best.i }
+}
+
+/** A bench on `lane` within REACH of `x`, as its x; benches serve their own lane only. */
+export function benchX(
+  home: Homestead,
+  lane: number,
+  x: number,
+  slotX: (i: number) => number,
+): number | undefined {
+  const b = home.artifacts.find(
+    (a) => a.kind === 'bench' && a.lane === lane && Math.abs(slotX(a.i) - x) <= REACH,
+  )
+  return b && slotX(b.i)
+}
+
+/** One heart for a non-quarrel duet, at most once per pair every `heart.pairEveryMs` of sim time. */
+export function duetHeart(
+  home: Homestead,
+  key: string,
+  simMs: number,
+  rules: EconomyRules,
+): Homestead | undefined {
+  const last = home.heartAt[key]
+  if (last !== undefined && simMs - last < rules.heart.pairEveryMs) return undefined
+  return {
+    ...home,
+    inventory: gain(home.inventory, 'heart', 1),
+    heartAt: { ...home.heartAt, [key]: simMs },
+  }
+}
 
 const stocked = (home: Homestead, kind: ArtifactKind): Artifact[] =>
   home.artifacts.filter((a) => a.kind === kind && (a.stock ?? 0) >= 1)
@@ -70,14 +128,14 @@ export interface HomeStep {
  * One step of a resident in `errand`, `gather` or `peek`. The errand walks to the building
  * (its x is re-read every step) for at most `rules.errandMs`; the act runs `rules.actMs`.
  * Stock is taken when the act ends. A missing or moved building ends either at once.
+ * A sleep errand ends at the den in `sleep`, hidden, keeping its errand (the bed) until it wakes.
  */
 export function stepHomeAct(r: Resident, dtMs: number, c: HomeCtx, rng: () => number): HomeStep {
   const idle: HomeStep = { home: c.home }
   const e = r.errand
-  if (!e?.at || !isHomeAct(e.act)) return idle
+  if (!e?.at) return idle
   const art = artifactAt(c.home, e.at)
-  const stock = art && c.rules.artifacts[art.kind].stock
-  if (!art || art.kind !== KIND[e.act] || !stock) return idle
+  if (!art || e.act === 'carry' || art.kind !== KIND[e.act]) return idle
   const stateT = r.stateT - dtMs
   if (r.state === 'errand') {
     const tx = c.slotX(art.i)
@@ -86,6 +144,11 @@ export function stepHomeAct(r: Resident, dtMs: number, c: HomeCtx, rng: () => nu
     const x = clampX(r.x + Math.sign(diff) * Math.min(step, Math.abs(diff)), c.walkRange)
     const facing = diff < 0 ? 'left' : diff > 0 ? 'right' : r.facing
     if (Math.abs(tx - x) <= REACH) {
+      if (e.act === 'sleep') {
+        const [lo, hi] = DURATION_MS.sleep
+        const next: Resident = { ...r, x, facing, state: 'sleep', stateT: lo + rng() * (hi - lo) }
+        return { next: { ...next, hidden: true }, home: c.home }
+      }
       if ((art.stock ?? 0) < 1) return idle
       const [lo, hi] = c.rules.actMs
       return {
@@ -96,6 +159,8 @@ export function stepHomeAct(r: Resident, dtMs: number, c: HomeCtx, rng: () => nu
     if (stateT <= 0) return idle
     return { next: { ...r, x, facing, stateT }, home: c.home }
   }
+  const stock = c.rules.artifacts[art.kind].stock
+  if (!isHomeAct(e.act) || !stock) return idle
   if (stateT > 0) return { next: { ...r, stateT }, home: c.home }
   if ((art.stock ?? 0) < 1) return idle
   const home: Homestead = {

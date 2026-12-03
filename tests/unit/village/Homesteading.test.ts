@@ -7,10 +7,13 @@ import type { Needs } from '@domain/mind/Needs'
 import type { Artifact } from '@domain/homestead/Homestead'
 import { slotX } from '@domain/homestead/Slots'
 import { createResident, spriteStateOf, type Resident } from '@domain/resident/Resident'
-import { RIG_DEFAULT_PROFILE, type Profile } from '@domain/resident/UtilityAI'
+import { REACH, RIG_DEFAULT_PROFILE, type Profile } from '@domain/resident/UtilityAI'
+import { startDuet, type DuetType } from '@domain/social/Duets'
 import { pairKey } from '@domain/social/Relations'
 import {
   createVillageState,
+  freeBeds,
+  pet,
   stepVillage,
   type SimEnv,
   type SimEvent,
@@ -54,6 +57,17 @@ const well = (lane: 0 | 1 | 2, i: number, stock: number): Artifact => ({
   stock,
   spent: 12,
 })
+
+const den = (lane: 0 | 1 | 2, i: number, stage = 1): Artifact => ({
+  kind: 'den',
+  lane,
+  i,
+  stage,
+  spent: 5,
+})
+const bench = (lane: 0 | 1 | 2, i: number): Artifact => ({ kind: 'bench', lane, i, spent: 8 })
+const SLEEPER = profile({ sleep: 1 })
+const AWAKE = profile({ idle: 1 })
 
 function village(residents: Resident[], artifacts: Artifact[] = [], seed = 1): VillageState {
   const s = createVillageState(residents, seed)
@@ -331,6 +345,201 @@ describe('Homesteading', () => {
       expect(a.state).toBe('idle')
       expect(a.errand).toBeUndefined()
     }
+  })
+
+  it('goes idle when the tree is moved mid-errand or removed mid-gather', () => {
+    const s = village([ready(0.2)], [tree(1, 3, 1)])
+    const walking = run(s, 3, env(), mulberry32(1)).state
+    expect(get(walking, 'a').state).toBe('errand')
+    const moved = { ...walking, home: { ...walking.home, artifacts: [tree(1, 0, 1)] } }
+    const r1 = stepVillage(moved, 100, env(), mulberry32(1)).state
+    expect(get(r1, 'a').state).toBe('idle')
+    expect(get(r1, 'a').errand).toBeUndefined()
+
+    const near = village([ready()], [tree(1, 2, 1)])
+    const acting = run(near, 50, env(), mulberry32(2), 100, (st) => get(st, 'a').state === 'gather')
+    expect(get(acting.state, 'a').state).toBe('gather')
+    const gone = { ...acting.state, home: { ...acting.state.home, artifacts: [] } }
+    const r2 = stepVillage(gone, 100, env(), mulberry32(1))
+    expect(get(r2.state, 'a').state).toBe('idle')
+    expect(r2.state.home.inventory.acorn).toBe(0)
+    expect(r2.events.some((e) => e.kind === 'gain')).toBe(false)
+  })
+
+  describe('den sleep', () => {
+    const at = { lane: 0 as const, i: 2 }
+    const sleepy = (): VillageState => {
+      const s = village([ready(0.4), { ...createResident('b', 0.6), stateT: 10 }], [den(0, 2)])
+      setNeeds(s, 'a', { sleepy: 0.9 })
+      setNeeds(s, 'b', { sleepy: 0.9 })
+      return s
+    }
+    const e = env({ profileOf: () => SLEEPER })
+    const asleepInside = (): VillageState => {
+      const first = stepVillage(sleepy(), 100, e, mulberry32(1)).state
+      return run(first, 100, e, mulberry32(2), 100, (st) => get(st, 'a').state !== 'errand').state
+    }
+
+    it('takes the free bed at departure; the second sleeper sleeps where it is', () => {
+      const first = stepVillage(sleepy(), 100, e, mulberry32(1)).state
+      expect(get(first, 'a').state).toBe('errand')
+      expect(get(first, 'a').errand).toEqual({ act: 'sleep', at })
+      expect(get(first, 'a').stateT).toBe(TEST_RULES.errandMs)
+      expect(freeBeds(first, at)).toBe(0)
+      expect(get(first, 'b').state).toBe('sleep')
+      expect(get(first, 'b').hidden).toBeUndefined()
+      expect(get(first, 'b').errand).toBeUndefined()
+
+      const inside = asleepInside()
+      const a = get(inside, 'a')
+      expect(a.state).toBe('sleep')
+      expect(a.hidden).toBe(true)
+      expect(a.lane).toBe(1)
+      expect(Math.abs(a.x - slotX(2, RANGE))).toBeLessThanOrEqual(REACH)
+      expect(get(inside, 'b').hidden).toBeUndefined()
+      expect(freeBeds(inside, at)).toBe(0)
+    })
+
+    it('leaves the den when sleep ends', () => {
+      const awake = env({ profileOf: () => AWAKE })
+      const r = run(asleepInside(), 400, awake, mulberry32(3), 100, (st) => {
+        return get(st, 'a').state !== 'sleep'
+      }).state
+      expect(get(r, 'a').state).not.toBe('sleep')
+      expect(get(r, 'a').hidden).toBeUndefined()
+      expect(get(r, 'a').errand).toBeUndefined()
+      expect(r.minds.a.needs.sleepy).toBe(0)
+      expect(freeBeds(r, at)).toBe(1)
+    })
+
+    it('a den removed under a sleeper shows it again, still asleep', () => {
+      const inside = asleepInside()
+      const gone = { ...inside, home: { ...inside.home, artifacts: [] } }
+      const a = get(stepVillage(gone, 100, e, mulberry32(4)).state, 'a')
+      expect(a.state).toBe('sleep')
+      expect(a.hidden).toBeUndefined()
+    })
+
+    it('without a den the resident sleeps in place', () => {
+      const s = village([ready()])
+      setNeeds(s, 'a', { sleepy: 0.9 })
+      const a = get(stepVillage(s, 100, e, mulberry32(1)).state, 'a')
+      expect(a.state).toBe('sleep')
+      expect(a.errand).toBeUndefined()
+      expect(a.hidden).toBeUndefined()
+    })
+
+    it('goes idle when the den is moved mid-errand or cannot be reached', () => {
+      const first = stepVillage(sleepy(), 100, e, mulberry32(1)).state
+      const moved = { ...first, home: { ...first.home, artifacts: [den(2, 4)] } }
+      const a = get(stepVillage(moved, 100, e, mulberry32(1)).state, 'a')
+      expect(a.state).toBe('idle')
+      expect(a.errand).toBeUndefined()
+
+      const far = env({ profileOf: () => SLEEPER, slotX: () => 5 })
+      const start = stepVillage(sleepy(), 100, far, mulberry32(1)).state
+      const r = run(start, 250, far, mulberry32(1), 100, (st) => get(st, 'a').state !== 'errand')
+      expect(get(r.state, 'a').state).toBe('idle')
+      expect(get(r.state, 'a').hidden).toBeUndefined()
+    })
+  })
+
+  it('sitTogether that starts near a bench on the same lane seats both at the bench', () => {
+    const X = slotX(2, RANGE)
+    const seated = (benchLane: 0 | 1 | 2): VillageState => {
+      for (let v = 0; v < 1; v += 0.01) {
+        const s = village(
+          [createResident('a', X + 0.05), createResident('b', X + 0.05)],
+          [bench(benchLane, 2)],
+        )
+        s.met.add(pairKey('a', 'b'))
+        s.relations.add('a', 'b', 0.5)
+        patch(s, 'b', { stateT: 1e9 })
+        patch(s, 'a', { state: 'approach', targetId: 'b', stateT: 20_000 })
+        const r = stepVillage(s, 100, env(), () => v).state
+        if (r.duets[0]?.type === 'sitTogether') return r
+      }
+      throw new Error('no sitTogether')
+    }
+    const near = seated(1)
+    expect(Math.abs(get(near, 'a').x - X)).toBeLessThan(0.001)
+    expect(Math.abs(get(near, 'b').x - X)).toBeLessThan(0.001)
+    const other = seated(0)
+    expect(get(other, 'a').x).toBeCloseTo(X + 0.05, 9)
+    expect(get(other, 'b').x).toBeCloseTo(X + 0.05, 9)
+  })
+
+  describe('hearts', () => {
+    const key = pairKey('a', 'b')
+    const START = 10_000_000
+    /** A running duet that ends at sim START + its duration. */
+    const duet = (type: DuetType, heartAt?: number): VillageState => {
+      const s = village([createResident('a', 0.3), createResident('b', 0.35)])
+      s.met.add(key)
+      s.simMs = START
+      if (heartAt !== undefined) s.home = { ...s.home, heartAt: { [key]: heartAt } }
+      const d = startDuet('d0', type, 'a', 'b', () => 0)
+      s.duets = [d]
+      for (const id of ['a', 'b'])
+        patch(s, id, { state: 'duet', duetId: 'd0', stateT: d.durationMs })
+      return s
+    }
+    const finish = (s: VillageState, e = env()): VillageState =>
+      run(s, 200, e, mulberry32(1), 100, (st) => st.duetLog.length > 0).state
+    const END = START + 3000 // greet lasts 3 s
+
+    it('a duet that ends gives one heart', () => {
+      const r = finish(duet('greet'))
+      expect(r.home.inventory.heart).toBe(1)
+      expect(r.home.heartAt[key]).toBe(END)
+    })
+
+    it('the same pair gives no heart again within pairEveryMs but still bonds', () => {
+      const r = finish(duet('greet', END - 3_599_999))
+      expect(r.home.inventory.heart).toBe(0)
+      expect(r.relations.get('a', 'b')).toBeGreaterThan(0)
+      expect(finish(duet('greet', END - 3_600_000)).home.inventory.heart).toBe(1)
+    })
+
+    it('a quarrel gives no heart', () => {
+      expect(finish(duet('quarrel')).home.inventory.heart).toBe(0)
+    })
+
+    it('without rules home is untouched', () => {
+      const s = duet('greet')
+      const r = finish(s, env({ rules: undefined }))
+      expect(r.duetLog).toHaveLength(1)
+      expect(r.home).toEqual(s.home)
+    })
+  })
+
+  describe('pet', () => {
+    const id = 'raccoon-1'
+    const one = (): VillageState => village([createResident(id, 0.5)])
+
+    it('gives a heart once per petEveryMs of real time', () => {
+      const s = one()
+      const r1 = pet(s, id, 1_000_000, TEST_RULES)
+      expect(r1.got).toBe(true)
+      expect(r1.state.home.inventory.heart).toBe(1)
+      expect(r1.state.home.pettedAt[id]).toBe(1_000_000)
+      const r2 = pet(r1.state, id, 1_179_999, TEST_RULES)
+      expect(r2.got).toBe(false)
+      expect(r2.state).toBe(r1.state)
+      const r3 = pet(r1.state, id, 1_180_000, TEST_RULES)
+      expect(r3.got).toBe(true)
+      expect(r3.state.home.inventory.heart).toBe(2)
+    })
+
+    it('refuses an unknown id, a bad time and a hidden resident', () => {
+      const s = one()
+      for (const r of [pet(s, 'nobody', 1_000_000, TEST_RULES), pet(s, id, NaN, TEST_RULES)]) {
+        expect(r.got).toBe(false)
+        expect(r.state).toBe(s)
+      }
+      patch(s, id, { hidden: true })
+      expect(pet(s, id, 1_000_000, TEST_RULES)).toEqual({ state: s, got: false })
+    })
   })
 
   it('a busy homesteader is not pulled into a duet', () => {

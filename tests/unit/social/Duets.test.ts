@@ -157,6 +157,25 @@ describe('Duets', () => {
     expect(r2.duet.step).toBe(2)
   })
 
+  it('a bench on the lane raises sitTogether by benchSit', () => {
+    const count = (extra: Partial<DuetCtx>): number => {
+      const rng = seeded(7)
+      let n = 0
+      for (let k = 0; k < 2000; k++)
+        if (chooseDuetType(mind(), mind(), ctx('friend', extra), rng) === 'sitTogether') n++
+      return n
+    }
+    const plain = count({ bench: false, benchSit: 1.5 })
+    expect(plain).toBe(count({}))
+    expect(count({ bench: true, benchSit: 1.5 })).toBeGreaterThan(plain * 1.2)
+  })
+
+  it('advanceDuet keeps extra duet fields in the type', () => {
+    const d = { ...startDuet('d', 'greet', 'a', 'b', () => 0), firstMeeting: true }
+    const r: boolean = advanceDuet(d, 100).duet.firstMeeting
+    expect(r).toBe(true)
+  })
+
   it('outcome values match table', () => {
     const a = mind()
     const b = mind()

@@ -32,6 +32,9 @@ export interface DuetCtx {
   /** 60-300 s after a quarrel. */
   quarrelWindow: boolean
   table: TraitTable
+  /** A bench stands on the lane: sitTogether weighs `benchSit` times more. */
+  bench?: boolean
+  benchSit?: number
 }
 
 export interface DuetRule {
@@ -131,7 +134,8 @@ export function chooseDuetType(
   for (const type of DUET_TYPES) {
     const rule = DUET_RULES[type]
     if (type === 'makeUp' || !rule.eligible(a, b, ctx)) continue
-    const w = rule.base * traitMultiplier(traits, type, ctx.table) * bandMultiplier(ctx.band, type)
+    let w = rule.base * traitMultiplier(traits, type, ctx.table) * bandMultiplier(ctx.band, type)
+    if (type === 'sitTogether' && ctx.bench) w *= ctx.benchSit ?? 1
     options.push({ type, w })
     total += w
   }
@@ -155,7 +159,7 @@ export function startDuet(
   return { id, type, a, b, t: 0, durationMs: lo + rng() * (hi - lo), step: 0, stepT: 0 }
 }
 
-export function advanceDuet(d: Duet, dtMs: number): { duet: Duet; finished: boolean } {
+export function advanceDuet<D extends Duet>(d: D, dtMs: number): { duet: D; finished: boolean } {
   const t = d.t + dtMs
   const stepMs = DUET_RULES[d.type].stepMs
   const step = Math.floor(t / stepMs)
