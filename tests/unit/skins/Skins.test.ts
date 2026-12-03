@@ -166,6 +166,25 @@ describe('validateSkin', () => {
     expect(() => validateSkin(bad, RIGS)).toThrow(/skin flower:/)
   })
 
+  it('requires colors as an object even when every cell is transparent', () => {
+    const blank = { ...def({ rows: ['..'] }), colors: undefined }
+    expect(() => validateSkin(blank, RIGS)).toThrow(/skin flower:.*colors/)
+    expect(() => validateSkin(def({ rows: ['..'], colors: [] as never }), RIGS)).toThrow(
+      /skin flower:.*colors/,
+    )
+  })
+
+  it('requires rigs as an object even when no rig is checked', () => {
+    expect(() => validateSkin({ ...def(), rigs: undefined }, {})).toThrow(/skin flower:.*rigs/)
+  })
+
+  it('requires an integer offset pair per rig and per species', () => {
+    const noOffset = def({ rigs: { a: {} as never, b: { offset: [0, 0] } } })
+    expect(() => validateSkin(noOffset, RIGS)).toThrow(/skin flower:.*offset/)
+    const halfPair = def({ species: { deer: [1] as never } })
+    expect(() => validateSkin(halfPair, RIGS)).toThrow(/skin flower:.*deer/)
+  })
+
   it('rejects a bad slot, layer or non-object', () => {
     expect(() => validateSkin(def({ slot: 'foot' as never }), RIGS)).toThrow(/skin flower:/)
     expect(() => validateSkin(def({ layer: 'side' as never }), RIGS)).toThrow(/skin flower:/)
@@ -209,5 +228,9 @@ describe('skinLayers', () => {
 
   it('skips ids without a definition', () => {
     expect(skinLayers({ head: 'ghost' }, defs, 'a', 'x')).toEqual([])
+  })
+
+  it('skips a skin worn in a slot that is not its own', () => {
+    expect(skinLayers({ hand: 'flower' }, defs, 'a', 'x')).toEqual([])
   })
 })

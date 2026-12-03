@@ -157,7 +157,9 @@ function act(state: VillageState, nowMs: number, rules: EconomyRules): VillageSt
     .sort((a, b) => rules.skins[a] - rules.skins[b])
   for (const id of locked) {
     const h = ok(unlock(s.home, id, rules))
-    const worn = h && ok(wear(h, s.residents[0].id, id, SKIN_DEFS))
+    if (!h) continue
+    s = { ...s, home: h }
+    const worn = ok(wear(h, s.residents[0].id, id, SKIN_DEFS))
     if (worn) s = { ...s, home: worn }
   }
   return s

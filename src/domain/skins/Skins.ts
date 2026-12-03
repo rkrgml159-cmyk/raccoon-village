@@ -29,6 +29,9 @@ export interface SkinLayer {
 }
 
 const SLOTS: SkinSlot[] = ['head', 'hand', 'neck', 'back']
+const isRecord = (x: unknown): boolean => typeof x === 'object' && x !== null && !Array.isArray(x)
+const isPair = (x: unknown): boolean =>
+  Array.isArray(x) && x.length === 2 && x.every((n) => Number.isInteger(n))
 const HEX = /^#[0-9a-fA-F]{6}$/
 
 function checkRows(rows: unknown, colors: Record<string, string>, what: string): string[] {
@@ -53,15 +56,21 @@ export function validateSkin(def: unknown, rigs: Record<string, RigDef>): SkinDe
   if (!SLOTS.includes(d.slot as SkinSlot)) bad(`bad slot ${String(d.slot)}`)
   if (d.layer !== 'above' && d.layer !== 'below') bad(`bad layer ${String(d.layer)}`)
   if (typeof d.anchor !== 'string') bad('anchor missing')
-  const colors = d.colors ?? {}
+  if (!isRecord(d.colors)) bad('colors must be an object')
+  if (!isRecord(d.rigs)) bad('rigs must be an object')
+  const colors = d.colors as Record<string, string>
   for (const [ch, c] of Object.entries(colors)) {
     if (ch.length !== 1 || !HEX.test(c)) bad(`bad colour ${ch}=${c}`)
+  }
+  for (const [sp, off] of Object.entries(d.species ?? {})) {
+    if (!isPair(off)) bad(`species ${sp}: offset must be two integers`)
   }
   const prefix = `skin ${d.id}`
   checkRows(d.rows, colors, prefix)
   for (const [name, rig] of Object.entries(rigs)) {
     const r = d.rigs?.[name]
     if (!r) bad(`rig ${name} missing`)
+    if (!isPair(r?.offset)) bad(`rig ${name}: offset must be two integers`)
     if (r?.rows) checkRows(r.rows, colors, `${prefix}: rig ${name}`)
     for (const [state, frames] of Object.entries(rig.frames)) {
       frames.forEach((f, i) => {
@@ -115,7 +124,7 @@ export function skinLayers(
   for (const slot of SLOTS) {
     const def = set?.[slot] ? defs[set[slot]] : undefined
     const r = def?.rigs[rig]
-    if (!def || !r) continue
+    if (!def || !r || def.slot !== slot) continue
     const [dx, dy] = def.species?.[species] ?? [0, 0]
     out.push({
       anchor: def.anchor,
