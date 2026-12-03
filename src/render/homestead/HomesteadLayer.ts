@@ -2,7 +2,7 @@ import Phaser from 'phaser'
 import type { EconomyRules } from '@domain/economy/Rules'
 import { composeArtifact, type ArtifactSprite } from '@domain/homestead/ArtifactSprite'
 import { stashLevel, type Homestead } from '@domain/homestead/Homestead'
-import { SLOT_COLS, slotKey, slotX, type SlotRef } from '@domain/homestead/Slots'
+import { SLOT_COLS, slotKey, slotX, stashX, type SlotRef } from '@domain/homestead/Slots'
 import type { Resident } from '@domain/resident/Resident'
 import type { FrameBuffer } from '@domain/sprites/Compose'
 import { composeIcon, type IconDef } from '@domain/sprites/Icon'
@@ -12,8 +12,6 @@ import { LANES } from '@domain/village/Lanes'
 import { spriteScale } from '../spriteScale'
 
 const FADE_MS = 250
-/** Stash: fixed spot, not a slot (spec 3.1). */
-const STASH_U = 0.2
 const STASH_Y = 0.77
 const STASH_DEPTH = 1999
 /** The stash stands between lanes 1 and 2; it is drawn at the middle lane's scale. */
@@ -31,11 +29,6 @@ const ICON_DEPTH = 1_999_999
 const ICON_GAP = 4
 /** A carried load drawn at this share of the carrier's lane scale (full size hid small animals). */
 const LOAD_SCALE = 0.6
-
-/** Stash centre x inside the visible range; the sim walks carries to the same x. */
-export function stashX(visible: readonly [number, number]): number {
-  return visible[0] + STASH_U * (visible[1] - visible[0])
-}
 
 /** Uploads `make()` once under `key` (NEAREST); later calls reuse the texture. */
 export function bufferTexture(scene: Phaser.Scene, key: string, make: () => FrameBuffer): string {

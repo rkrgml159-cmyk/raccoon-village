@@ -24,6 +24,16 @@ const HUMANS_FROM = 6
 /** Joiners up to this number stay in the middle lane, so they can meet the first raccoon. */
 const MIDDLE_LANE_JOINS = 3
 
+/** Id of the `n`th invited resident, of species `kind`. */
+export function joinId(kind: string, n: number): string {
+  return `${kind}-j${n}`
+}
+
+/** Species of an invited resident from its id (`joinId`); undefined for any other id. */
+export function joinerSpecies(id: string): string | undefined {
+  return /^(.+)-j\d+$/.exec(id)?.[1]
+}
+
 export interface JoinInput {
   species: Record<string, SpeciesDef>
   variantsOf: (id: string, sp: SpeciesDef) => string[]
@@ -106,7 +116,7 @@ export function invite(
   const traits = assignTraits(rng)
   const needs = initialNeeds(rng)
 
-  const id = `${kind}-j${joins}`
+  const id = joinId(kind, joins)
   const [lo, hi] = env.walkRangeOf(id)
   const targetX = lo + rng() * (hi - lo)
   const tunnel = home.artifacts.find((a) => a.kind === 'tunnel')

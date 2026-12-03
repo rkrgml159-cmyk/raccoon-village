@@ -16,7 +16,8 @@ import {
 import { applyOffline } from '@domain/economy/Offline'
 import type { EconomyRules } from '@domain/economy/Rules'
 import type { DecorState } from '@domain/homestead/DecorMenu'
-import { SLOT_COLS, slotKey, slotX } from '@domain/homestead/Slots'
+import { slotX, stashX } from '@domain/homestead/Slots'
+import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
 import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
 import type { SceneApi } from '@app/session'
@@ -28,7 +29,7 @@ import { pickThought } from '@domain/speech/Thoughts'
 import { bestBand, pickDreamy, pushRecent } from '@domain/speech/Recent'
 import type { VillageInput } from '@domain/village/Village'
 import { showcaseLayout } from '@domain/village/Showcase'
-import { LANES, clampX, remapX, toScreen, walkRangeFor } from '@domain/village/Lanes'
+import { LANES, clampX, remapX, toScreen } from '@domain/village/Lanes'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { SkyBlender, getSky } from '@domain/sky/SkyPalette'
 import type { BootDeps } from '@app/boot'
@@ -52,9 +53,9 @@ import { SpriteBank, lookKey } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
-import { CarryIcons, HomesteadLayer, stashX } from '../homestead/HomesteadLayer'
+import { CarryIcons, HomesteadLayer } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
-import { makeVillage } from './villageSetup'
+import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
 const PORTRAIT_RATIO = 1.2
@@ -67,7 +68,6 @@ const SKIN_SHEET = 'skins'
 const SKIN_CELL: [number, number] = [48, 40]
 const isSheet = (sheet?: string): boolean =>
   sheet !== undefined && (sheet === SKIN_SHEET || SPECIES[sheet] !== undefined)
-const X_FALLBACK = [0.05, 0.95] as const
 const DEBUG_DEPTH = 10000
 const DUET_PAIR_DX = 0.05
 const DUET_COLUMNS = [0.2, 0.5, 0.8]
@@ -162,7 +162,7 @@ export class VillageScene extends Phaser.Scene {
       phase: this.ctx.phase,
       speed: deps.opts.speed,
       walkRangeOf: (id) =>
-        this.walkRanges.get(id) ?? (this.rules ? this.joinerRange(id) : X_FALLBACK),
+        this.walkRanges.get(id) ?? (this.rules ? joinerRange(this.rangeCtx(), id) : X_FALLBACK),
       profileOf: (sp) => this.profileOf(sp),
       nocturnalOf: (sp) => SPECIES[sp].nocturnal ?? false,
       traitTable: BEHAVIOR_TRAITS,
@@ -720,30 +720,17 @@ export class VillageScene extends Phaser.Scene {
     this.forest.resize(w, h, viewRect)
   }
 
-  /**
-   * Walk range of a resident: the visible range less half its sprite. With rules it also reaches
-   * every slot and the stash, or a wide sprite on a narrow portrait could never get to them.
-   */
-  private rangeFor(species: string, lane: 0 | 1 | 2, scale: number): readonly [number, number] {
-    const view = { width: this.scale.width, height: this.scale.height }
-    const display = spriteScale(LANES[lane].scale, view) * scale
-    const half = ((this.bank.frameSize(species)[0] / 2) * display) / view.width
-    const [lo, hi] = walkRangeFor(this.visible, half)
-    if (!this.rules) return [lo, hi]
-    const ends = [slotX(0, this.visible), slotX(SLOT_COLS - 1, this.visible), stashX(this.visible)]
-    return [Math.min(lo, ...ends), Math.max(hi, ...ends)]
+  private rangeCtx(): RangeCtx {
+    return {
+      view: { width: this.scale.width, height: this.scale.height },
+      visible: this.visible,
+      frameWidth: (species) => this.bank.frameSize(species)[0],
+      homestead: this.rules !== undefined,
+    }
   }
 
-  /**
-   * Range for an invited resident the scene has not seen yet (`invite` asks before the resident
-   * exists): its species from the id, at the widest lane, so the target is inside its real range.
-   */
-  private joinerRange(id: string): readonly [number, number] {
-    const species = id.slice(0, id.lastIndexOf('-'))
-    const def = SPECIES[species]
-    if (!def) return X_FALLBACK
-    const body = Math.max(...allVariants(def).map((v) => resolveVariant(def, v).bodyScale))
-    return this.rangeFor(species, 2, def.scale * body)
+  private rangeFor(species: string, lane: 0 | 1 | 2, scale: number): readonly [number, number] {
+    return walkRange(this.rangeCtx(), species, lane, scale)
   }
 
   private profileOf(species: string): Profile {
@@ -814,25 +801,14 @@ export class VillageScene extends Phaser.Scene {
   private syncHomestead(): void {
     if (!this.homestead) return
     const { home } = this.sim
-    let acorn = home.inventory.acorn
-    let glint = home.inventory.glint
-    const sleepers = new Set<string>()
-    for (const r of this.residents) {
-      const e = r.errand
-      if (r.state === 'carry' && e?.amount) {
-        if (e.load === 'acorn') acorn -= e.amount
-        else if (e.load === 'glint') glint -= e.amount
-      }
-      if (r.hidden && e?.act === 'sleep' && e.at) sleepers.add(slotKey(e.at))
-    }
     this.homestead.sync({
       home,
       visible: this.visible,
       view: { width: this.scale.width, height: this.scale.height },
       season: this.ctx.season,
       phase: this.ctx.phase,
-      sleepers,
-      stash: { acorn: Math.max(0, acorn), glint: Math.max(0, glint) },
+      sleepers: sleeperSlots(this.residents),
+      stash: stashShown(home.inventory, this.residents),
       sleepy: UI.icons.sleepy,
     })
     this.carryIcons?.sync(this.residents, (i) => this.sprites[i])

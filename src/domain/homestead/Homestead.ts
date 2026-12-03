@@ -1,6 +1,7 @@
 import { gain, spend, type Inventory } from '../economy/Inventory'
 import { costOf, type ArtifactKind, type EconomyRules } from '../economy/Rules'
-import { sameSlot, validSlot, type SlotRef } from './Slots'
+import type { Resident } from '../resident/Resident'
+import { sameSlot, slotKey, validSlot, type SlotRef } from './Slots'
 
 export interface Artifact extends SlotRef {
   kind: ArtifactKind
@@ -135,6 +136,31 @@ export function remove(
 export function stashLevel(acorn: number, levels: [number, number]): 0 | 1 | 2 | 3 {
   if (!(acorn >= 1)) return 0
   return acorn < levels[0] ? 1 : acorn < levels[1] ? 2 : 3
+}
+
+/** What the stash pile shows: the inventory less loads still being carried, never below 0. */
+export function stashShown(
+  inventory: Inventory,
+  residents: readonly Resident[],
+): { acorn: number; glint: number } {
+  let { acorn, glint } = inventory
+  for (const r of residents) {
+    const e = r.errand
+    if (r.state !== 'carry' || !e?.amount) continue
+    if (e.load === 'acorn') acorn -= e.amount
+    else if (e.load === 'glint') glint -= e.amount
+  }
+  return { acorn: Math.max(0, acorn), glint: Math.max(0, glint) }
+}
+
+/** Slot keys of the dens a resident sleeps in now (hidden inside, not still walking there). */
+export function sleeperSlots(residents: readonly Resident[]): Set<string> {
+  const keys = new Set<string>()
+  for (const r of residents) {
+    const e = r.errand
+    if (r.hidden && e?.act === 'sleep' && e.at) keys.add(slotKey(e.at))
+  }
+  return keys
 }
 
 /** Refills tree and well stock from sim time; bad or zero time returns `home`. */
