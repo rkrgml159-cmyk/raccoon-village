@@ -241,7 +241,8 @@ const whole = (v: number): number => (Number.isFinite(v) && v > 0 ? Math.floor(v
 /**
  * The return show: up to `rules.carry.max` free residents (array order) walk acorns and glints
  * from the nearest den (else the far end of their range) to `env.stashX`. Each carries one kind;
- * the amounts add up to the reward. Hearts are not carried. Nothing to carry or nobody free:
+ * the amounts add up to the reward, except that a lone carrier with both kinds carries only the
+ * acorns (the glints are not shown). Hearts are not carried. Nothing to carry or nobody free:
  * `state` itself. The inventory is not touched (`applyOffline` already filled it).
  */
 export function startCarry(
