@@ -9,6 +9,7 @@ import artifactsJson from '../../../data/artifacts.json'
 import { validateRules } from '../economy/Rules'
 import { validateArtifactSprite, type ArtifactSprite } from '../homestead/ArtifactSprite'
 import { validateIcon, type IconDef } from './Icon'
+import { validateSkin, type SkinDef } from '../skins/Skins'
 import { validateThoughts } from '../speech/Thoughts'
 import { validateTraitTable, type TraitTable } from '../mind/Traits'
 import type { PartDef, RigDef, SceneDef, SpeciesDef, TileDef } from './types'
@@ -78,4 +79,9 @@ export const ARTIFACT_SPRITES: Record<string, ArtifactSprite> = validatedAll(
 export const UI_ICONS: Record<string, IconDef> = validatedAll(
   import.meta.glob('../../../data/sprites/ui/*.json', { eager: true, import: 'default' }),
   validateIcon,
+)
+
+export const SKINS: Record<string, SkinDef> = validatedAll(
+  import.meta.glob('../../../data/sprites/skins/*.json', { eager: true, import: 'default' }),
+  (d) => validateSkin(d, RIGS),
 )

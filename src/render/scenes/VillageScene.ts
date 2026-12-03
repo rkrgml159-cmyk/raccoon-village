@@ -29,12 +29,14 @@ import {
   FOREST,
   PARTS,
   RIGS,
+  SKINS,
   SPECIES,
   THOUGHTS,
   TILES,
   UI,
 } from '@domain/sprites/catalog'
 import { STATES } from '@domain/sprites/validateRig'
+import { skinKey } from '@domain/skins/Skins'
 import { SpriteBank } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
@@ -49,6 +51,11 @@ const PX = 1.5
 const SHEET_GAP_X = 1.2
 const SHEET_GAP_Y = 1.3
 const RESIDENT_SPECIES = 'raccoon'
+/** `?sheet=skins`: 25 species x 8 skins in cells as big as the largest rig frame. */
+const SKIN_SHEET = 'skins'
+const SKIN_CELL: [number, number] = [48, 40]
+const isSheet = (sheet?: string): boolean =>
+  sheet !== undefined && (sheet === SKIN_SHEET || SPECIES[sheet] !== undefined)
 const X_FALLBACK = [0.05, 0.95] as const
 const DEBUG_DEPTH = 10000
 const DUET_PAIR_DX = 0.05
@@ -152,9 +159,10 @@ export class VillageScene extends Phaser.Scene {
         .sprite(0, 0, this.bank.textureKey(r.species, r.variant, 'idle', 0))
         .setOrigin(0.5, 1)
     })
-    if (deps.opts.sheet && SPECIES[deps.opts.sheet]) {
+    if (isSheet(deps.opts.sheet)) {
       for (const sprite of this.sprites) sprite.setVisible(false)
-      this.buildSheet(deps.opts.sheet)
+      if (deps.opts.sheet === SKIN_SHEET) this.buildSkinSheet()
+      else this.buildSheet(deps.opts.sheet as string)
     }
     if (deps.opts.debug) {
       this.debugText = this.add
@@ -273,7 +281,7 @@ export class VillageScene extends Phaser.Scene {
   /** True when the sim runs live (no still/showcase/sheet/duet), i.e. bubbles make sense. */
   private get interactive(): boolean {
     const o = this.deps.opts
-    return !o.still && !this.showcase && !this.duetMode && !(o.sheet && SPECIES[o.sheet])
+    return !o.still && !this.showcase && !this.duetMode && !isSheet(o.sheet)
   }
 
   private syncBubbles(): Bubble[] {
@@ -447,12 +455,36 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Every species (columns) wearing each skin alone (rows), idle[0]: `?sheet=skins`. */
+  private buildSkinSheet(): void {
+    Object.keys(SPECIES).forEach((id, col) => {
+      const variant = defaultVariant(SPECIES[id])
+      Object.values(SKINS).forEach((def, row) => {
+        const set = { [def.slot]: def.id }
+        this.bank.ensure(id, variant, ['idle'], set)
+        const img = this.add
+          .image(0, 0, this.bank.textureKey(id, variant, 'idle', 0, skinKey(set)))
+          .setOrigin(0.5, 1)
+          .setData('row', row)
+          .setData('col', col)
+        this.sheetSprites.push(img)
+      })
+    })
+  }
+
   private placeSheet(): void {
     const view = { width: this.scale.width, height: this.scale.height }
-    const [fw, fh] = this.bank.frameSize(this.deps.opts.sheet ?? RESIDENT_SPECIES)
-    const rows = STATES.length
+    const skins = this.deps.opts.sheet === SKIN_SHEET
+    const [fw, fh] = skins
+      ? SKIN_CELL
+      : this.bank.frameSize(this.deps.opts.sheet ?? RESIDENT_SPECIES)
+    const rows = skins ? Object.keys(SKINS).length : STATES.length
     // Shrink only when the rows would overflow the view (the nine-state sheet).
-    const scale = Math.min(spriteScale(1, view), view.height / (rows * fh * SHEET_GAP_Y))
+    let scale = Math.min(spriteScale(1, view), view.height / (rows * fh * SHEET_GAP_Y))
+    if (skins) {
+      const cols = Object.keys(SPECIES).length
+      scale = Math.max(1, Math.floor(Math.min(scale, view.width / (cols * fw * SHEET_GAP_X))))
+    }
     const dx = fw * scale * SHEET_GAP_X
     const dy = fh * scale * SHEET_GAP_Y
     const top = view.height / 2 - (dy * rows) / 2 + dy

@@ -132,8 +132,14 @@ export function loadRegistry(input: Registry): Registry {
   return input
 }
 
-export function animKey(species: string, variant: string, state: SpriteState): string {
-  return `spr:${species}:${variant}:${state}`
+/** `skin` is a `skinKey`; '' or none gives the plain (skinless) key. */
+export function animKey(
+  species: string,
+  variant: string,
+  state: SpriteState,
+  skin?: string,
+): string {
+  return `spr:${species}:${variant}:${state}${skin ? `:${skin}` : ''}`
 }
 
 export function defaultVariant(sp: SpeciesDef): string {

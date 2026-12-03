@@ -1,0 +1,32 @@
+{
+  "id": "backpack",
+  "slot": "back",
+  "anchor": "back",
+  "layer": "above",
+  "rows": [".ddd", "dbbb", "dfbb", "dbbb", "dddd"],
+  "colors": {
+    "d": "#6a4226",
+    "b": "#8a5a34",
+    "f": "#b07a46"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [-4, -1]
+    },
+    "bird": {
+      "offset": [-1, -4]
+    },
+    "quad-deer": {
+      "offset": [0, -4]
+    },
+    "quad-l": {
+      "offset": [10, 0]
+    },
+    "quad-s": {
+      "offset": [-2, -4]
+    },
+    "raccoon": {
+      "offset": [-2, -4]
+    }
+  }
+}

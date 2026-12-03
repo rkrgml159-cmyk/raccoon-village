@@ -1,0 +1,33 @@
+{
+  "id": "handlamp",
+  "slot": "hand",
+  "anchor": "front",
+  "layer": "above",
+  "rows": [".f.", "fff", "fgf", "fhf", "fff"],
+  "colors": {
+    "f": "#3a3a40",
+    "g": "#ffd76a",
+    "h": "#fff2b8"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [-1, 0]
+    },
+    "bird": {
+      "offset": [0, -4]
+    },
+    "quad-deer": {
+      "offset": [0, -4]
+    },
+    "quad-l": {
+      "offset": [0, -4]
+    },
+    "quad-s": {
+      "offset": [0, -4]
+    },
+    "raccoon": {
+      "offset": [0, -4]
+    }
+  },
+  "hide": ["sleep", "shake", "interact_a", "interact_b"]
+}

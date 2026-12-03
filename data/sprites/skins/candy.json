@@ -1,0 +1,33 @@
+{
+  "id": "candy",
+  "slot": "hand",
+  "anchor": "front",
+  "layer": "above",
+  "rows": [".pp.", "pwpp", "pppp", ".pp.", "..k.", "..k.", "..k."],
+  "colors": {
+    "p": "#f4b6cf",
+    "w": "#fbe3ec",
+    "k": "#e9dcc0"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [-2, -6]
+    },
+    "bird": {
+      "offset": [-2, -6]
+    },
+    "quad-deer": {
+      "offset": [-1, -6]
+    },
+    "quad-l": {
+      "offset": [-1, -6]
+    },
+    "quad-s": {
+      "offset": [-1, -6]
+    },
+    "raccoon": {
+      "offset": [-1, -6]
+    }
+  },
+  "hide": ["sleep", "shake", "interact_a", "interact_b"]
+}

@@ -27,6 +27,7 @@ async function shoot(page: Page, url: string, file: string): Promise<void> {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
+  const skins = process.argv.includes('--skins')
   const outDir = resolve(args.out ?? 'captures')
   mkdirSync(outDir, { recursive: true })
   let server: ChildProcess | undefined
@@ -45,7 +46,19 @@ async function main(): Promise<void> {
       })
       const page = await context.newPage()
       const at = encodeURIComponent(AT)
-      if (args.duet) {
+      if (skins) {
+        // 25 species x 8 skins at whole-pixel scale 2 (cells 48x40).
+        const wide = await browser.newContext({
+          viewport: { width: 2900, height: 1000 },
+          deviceScaleFactor: 1,
+        })
+        await shoot(
+          await wide.newPage(),
+          `${base}?sheet=skins&at=${at}&still=1`,
+          join(outDir, 'sheet-skins.png'),
+        )
+        await wide.close()
+      } else if (args.duet) {
         const d = args.duet
         await shoot(
           page,

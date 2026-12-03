@@ -1,0 +1,36 @@
+{
+  "id": "scarf",
+  "slot": "neck",
+  "anchor": "head",
+  "layer": "above",
+  "rows": ["sssss", "ststs", "s....", "t...."],
+  "colors": {
+    "s": "#c8553d",
+    "t": "#e8c07a"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [2, 7]
+    },
+    "bird": {
+      "offset": [1, 4]
+    },
+    "quad-deer": {
+      "offset": [-3, 3],
+      "rows": ["ss.", "ts.", "ss.", "tss", "sst", "..s"]
+    },
+    "quad-l": {
+      "offset": [-1, 2],
+      "rows": ["ss.", "ts.", "ss.", "tss", "sst", "..s"]
+    },
+    "quad-s": {
+      "offset": [-1, 1],
+      "rows": ["ss.", "ts.", "ss.", "tss", "sst", "..s"]
+    },
+    "raccoon": {
+      "offset": [0, 2],
+      "rows": ["ss.", "ts.", "ss.", "tss", "sst", "..s"]
+    }
+  },
+  "hide": ["sleep"]
+}
