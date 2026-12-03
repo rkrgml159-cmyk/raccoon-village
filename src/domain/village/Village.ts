@@ -14,13 +14,17 @@ export interface VillageInput {
   range?: readonly [number, number]
 }
 
-const RACCOON_RATIO = 0.6
-const MAX_HUMANS = 2
+export const RACCOON_RATIO = 0.6
+export const MAX_HUMANS = 2
 const GUARANTEE_HUMAN_FROM = 10
 const MIN_GAP = 0.05
 const EDGE: readonly [number, number] = [0.05, 0.95]
 
-function pickWeighted(ids: string[], share: (id: string) => number, rng: () => number): string {
+export function pickWeighted(
+  ids: string[],
+  share: (id: string) => number,
+  rng: () => number,
+): string {
   const total = ids.reduce((sum, id) => sum + share(id), 0)
   let roll = rng() * total
   for (const id of ids) {
@@ -30,7 +34,7 @@ function pickWeighted(ids: string[], share: (id: string) => number, rng: () => n
   return ids[ids.length - 1]
 }
 
-function pickLane(sp: SpeciesDef, rng: () => number): 0 | 1 | 2 {
+export function pickLane(sp: SpeciesDef, rng: () => number): 0 | 1 | 2 {
   const roll = rng()
   if (!sp.lanes) return Math.min(2, Math.floor(roll * 3)) as 0 | 1 | 2
   const total = sp.lanes[0] + sp.lanes[1] + sp.lanes[2]
