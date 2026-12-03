@@ -61,6 +61,17 @@ const hitKeys = (page: Page): Promise<string[]> =>
 const inventory = (page: Page): Promise<Snap['inventory']> =>
   page.evaluate(() => ({ ...window.__rv!.inventory }))
 
+/** Makes the page look hidden and tells it, then sends pagehide: every save path of a tab. */
+async function hideAndLeave(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true })
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+    document.dispatchEvent(new Event('visibilitychange'))
+    window.dispatchEvent(new Event('pagehide'))
+  })
+  await page.waitForTimeout(200)
+}
+
 /** Clicks the middle of the `__rv.hit` box `key` once it is there. */
 async function tap(page: Page, key: string): Promise<void> {
   await expect.poll(() => hitKeys(page)).toContain(key)
@@ -155,6 +166,33 @@ test('two quick taps on the den item build one den', async ({ page }) => {
   expect(acorn).toBeGreaterThanOrEqual(0)
 })
 
+test('two taps on the den item inside one frame build one den', async ({ page }) => {
+  await open(page, ROOT + AT)
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:1:2')
+  await expect.poll(() => hitKeys(page)).toContain('item:den')
+  // Phaser handles a mouse event as it comes; the hit boxes only move on the next frame. Both
+  // pairs, sent in one task, reach the row while it still shows the den item.
+  const shown = await page.evaluate(() => {
+    const b = window.__rv!.hit.find((h) => h.key === 'item:den')!
+    const canvas = document.querySelector('canvas')!
+    const at = { clientX: b.x + b.w / 2, clientY: b.y + b.h / 2, bubbles: true, button: 0 }
+    for (let n = 0; n < 2; n++) {
+      canvas.dispatchEvent(new MouseEvent('mousedown', { ...at, buttons: 1 }))
+      canvas.dispatchEvent(new MouseEvent('mouseup', { ...at, buttons: 0 }))
+    }
+    // Still the same frame: the boxes have not been laid out again.
+    return window.__rv!.hit.some((h) => h.key === 'item:den')
+  })
+  expect(shown).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.__rv!.artifacts.length)).toBe(1)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.__rv!.artifacts.length)).toBe(1)
+  const { acorn } = await inventory(page)
+  expect(acorn).toBe(START.acorn - DEN_COST)
+  expect(acorn).toBeGreaterThanOrEqual(0)
+})
+
 test('two hours away: more stock and carriers who finish', async ({ page }) => {
   test.setTimeout(90_000)
   const raw = await demoSave(page, 2 * HOUR)
@@ -196,8 +234,7 @@ test('wallpaper with a save: read-only, buildings shown, save untouched', async 
   expect(await page.evaluate(() => window.__rv!.village)).toBe('readonly')
   expect(await page.evaluate(() => window.__rv!.artifacts.length)).toBeGreaterThan(0)
   await page.waitForTimeout(3_000)
-  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
-  await page.waitForTimeout(200)
+  await hideAndLeave(page)
   expect(await hitKeys(page)).not.toContain('button')
   expect(await stored(page)).toBe(raw)
 })
@@ -325,6 +362,8 @@ test('two tabs: the one that saved last keeps the button', async ({ page, contex
   const raw = await stored(page)
   await page.waitForTimeout(3_000)
   expect(await hitKeys(page)).not.toContain('button')
+  // A tab that lost the save must not write its old village back when it hides or closes.
+  await hideAndLeave(page)
   expect(await stored(page)).toBe(raw)
 })
 
@@ -335,6 +374,8 @@ test('demo village still: six kinds, twelve residents, no save', async ({ page }
     residents: window.__rv!.residents.length,
   }))
   expect(rv).toEqual({ kinds: 6, residents: 12 })
-  expect(await stored(page)).toBeNull()
   await expect(page).toHaveScreenshot('demo.png')
+  await page.waitForTimeout(3_000)
+  await hideAndLeave(page)
+  expect(await stored(page)).toBeNull()
 })
