@@ -1,5 +1,6 @@
 import { FixedClock } from '@domain/time/Clock'
 import { DUET_TYPES, type DuetType } from '@domain/social/types'
+import type { Mode } from '@domain/wallpaper/PowerPolicy'
 
 export interface BootOptions {
   at?: string
@@ -11,6 +12,9 @@ export interface BootOptions {
   sheet?: string
   species?: 'all'
   duet?: DuetType | 'all'
+  demo?: 'full'
+  /** Any of n, seed, species, sheet, duet, demo in the address: show the made-up village, no save. */
+  spectate: boolean
 }
 
 const MAX_SPEED = 3600
@@ -38,6 +42,7 @@ export function parseQuery(search: string): BootOptions {
     n,
     still: flag(q.get('still')),
     debug: flag(q.get('debug')),
+    spectate: ['n', 'seed', 'species', 'sheet', 'duet'].some((k) => q.has(k)),
   }
   const at = q.get('at')
   if (at && isValidAt(at)) opts.at = at
@@ -51,5 +56,17 @@ export function parseQuery(search: string): BootOptions {
   if (duet === 'all') opts.duet = 'all'
   else if (duet !== null && (DUET_TYPES as readonly string[]).includes(duet))
     opts.duet = duet as DuetType
+  if (q.get('demo') === 'full') {
+    opts.demo = 'full'
+    opts.spectate = true
+  }
   return opts
+}
+
+export type VillageKind = 'saved' | 'readonly' | 'spectator'
+
+export function villageKind(mode: Mode, spectate: boolean, hasSave: boolean): VillageKind {
+  if (spectate) return 'spectator'
+  if (mode === 'play') return 'saved'
+  return hasSave ? 'readonly' : 'spectator'
 }

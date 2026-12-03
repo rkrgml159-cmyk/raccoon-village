@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseQuery } from '@app/query'
+import { parseQuery, villageKind } from '@app/query'
 
 describe('parseQuery', () => {
   it('parses all params', () =>
@@ -10,9 +10,16 @@ describe('parseQuery', () => {
       seed: 7,
       still: true,
       debug: true,
+      spectate: true,
     }))
   it('defaults', () =>
-    expect(parseQuery('')).toEqual({ speed: 1, n: 12, still: false, debug: false }))
+    expect(parseQuery('')).toEqual({
+      speed: 1,
+      n: 12,
+      still: false,
+      debug: false,
+      spectate: false,
+    }))
   it('rejects bad speed', () => expect(parseQuery('?speed=-5').speed).toBe(1))
   it('rejects non-numeric speed and zero', () => {
     expect(parseQuery('?speed=abc').speed).toBe(1)
@@ -28,7 +35,13 @@ describe('parseQuery', () => {
     expect(parseQuery('?still=0&debug=no')).toMatchObject({ still: false, debug: false })
   })
   it('ignores non-numeric seed and empty at', () => {
-    expect(parseQuery('?seed=x&at=')).toEqual({ speed: 1, n: 12, still: false, debug: false })
+    expect(parseQuery('?seed=x&at=')).toEqual({
+      speed: 1,
+      n: 12,
+      still: false,
+      debug: false,
+      spectate: true,
+    })
   })
   it('drops an unparseable at', () => {
     expect(parseQuery('?at=garbage')).not.toHaveProperty('at')
@@ -59,5 +72,34 @@ describe('parseQuery', () => {
     expect(parseQuery('?duet=all').duet).toBe('all')
     expect(parseQuery('?duet=dance')).not.toHaveProperty('duet')
     expect(parseQuery('?duet=')).not.toHaveProperty('duet')
+  })
+})
+
+describe('spectate', () => {
+  it('is false for time and view settings only', () => {
+    expect(parseQuery('?at=2026-04-10T12:00&speed=60&debug=1&still=1').spectate).toBe(false)
+    expect(parseQuery('').spectate).toBe(false)
+  })
+  it.each(['?n=3', '?seed=1', '?species=all', '?sheet=fox', '?duet=greet', '?demo=full'])(
+    '%s is true',
+    (q) => expect(parseQuery(q).spectate).toBe(true),
+  )
+  it('demo=full is kept, any other demo is dropped', () => {
+    expect(parseQuery('?demo=full').demo).toBe('full')
+    expect(parseQuery('?demo=x')).not.toHaveProperty('demo')
+    expect(parseQuery('?demo=x').spectate).toBe(false)
+  })
+})
+
+describe('villageKind', () => {
+  it('play is the saved village unless spectating', () => {
+    expect(villageKind('play', false, false)).toBe('saved')
+    expect(villageKind('play', false, true)).toBe('saved')
+    expect(villageKind('play', true, true)).toBe('spectator')
+  })
+  it('wallpaper is read-only only with a save and no spectate params', () => {
+    expect(villageKind('wallpaper', false, true)).toBe('readonly')
+    expect(villageKind('wallpaper', false, false)).toBe('spectator')
+    expect(villageKind('wallpaper', true, true)).toBe('spectator')
   })
 })
