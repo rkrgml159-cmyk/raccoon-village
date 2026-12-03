@@ -131,6 +131,12 @@ export function remove(
   return { ...after, inventory: gain(home.inventory, 'acorn', art.spent) }
 }
 
+/** Stash pile picture for `acorn`: 0 none (or a bad amount), 1 below levels[0], 2 below levels[1], 3. */
+export function stashLevel(acorn: number, levels: [number, number]): 0 | 1 | 2 | 3 {
+  if (!(acorn >= 1)) return 0
+  return acorn < levels[0] ? 1 : acorn < levels[1] ? 2 : 3
+}
+
 /** Refills tree and well stock from sim time; bad or zero time returns `home`. */
 export function regenStock(home: Homestead, simDtMs: number, rules: EconomyRules): Homestead {
   if (!Number.isFinite(simDtMs) || simDtMs <= 0) return home

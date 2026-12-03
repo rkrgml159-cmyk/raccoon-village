@@ -78,4 +78,28 @@ export class SpriteBank {
     }
     this.done.add(id)
   }
+
+  /**
+   * Frees the textures and animations of skin sets nobody wears any more. `worn` holds
+   * `lookKey(species, variant, skinKey)` of every resident; looks without a skin always stay.
+   */
+  releaseUnused(worn: ReadonlySet<string>): void {
+    for (const id of [...this.done]) {
+      const [species, variant, states, skin] = id.split('|')
+      if (!skin || worn.has(lookKey(species, variant, skin))) continue
+      const rig = this.registry.rigs[this.registry.species[species].rig]
+      for (const state of states.split(',') as SpriteState[]) {
+        this.scene.anims.remove(animKey(species, variant, state, skin))
+        rig.frames[state].forEach((_f, index) => {
+          const key = this.textureKey(species, variant, state, index, skin)
+          if (this.scene.textures.exists(key)) this.scene.textures.remove(key)
+        })
+      }
+      this.done.delete(id)
+    }
+  }
 }
+
+/** Identifies one resident look for `SpriteBank.releaseUnused`. */
+export const lookKey = (species: string, variant: string, skin: string): string =>
+  `${species}|${variant}|${skin}`

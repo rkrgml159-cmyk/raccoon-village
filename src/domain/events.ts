@@ -8,6 +8,8 @@ export type GameEvents = {
   residentStateChanged: { id: string; state: ResidentState }
   duetStarted: { duet: Duet }
   duetEnded: { duet: Duet }
+  /** The player changed the homestead (build, pet, …): the session saves. */
+  homeChanged: Record<string, never>
 }
 
 type Listener<P> = (p: P) => void
