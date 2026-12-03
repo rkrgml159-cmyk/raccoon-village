@@ -1,6 +1,6 @@
 # M2c 「살림」 설계 스펙
 
-- 작성: 2026-12-03 · 상태: **사용자 승인 대기** · 경로: 아키텍처형
+- 작성: 2026-12-03 · 상태: **사용자 승인(2026-12-03)** · 경로: 아키텍처형
 - 상위 문서: `docs/09-roadmap.md` M2c, `docs/03-gameplay-design.md`(코어 루프·자원·스킨·아티팩트), `docs/04-tech-architecture.md`(방치 진행·저장), `docs/05-art-audio-direction.md`(에셋 목록), `docs/02-story-worldbuilding.md`(톤·금지 목록)
 - 선행: M2b 스펙 `2026-11-03-m2b-mind-and-speech-design.md` (main 2b09d2d 에 병합·배포, 2026-11-11)
 
