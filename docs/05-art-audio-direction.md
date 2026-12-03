@@ -20,7 +20,7 @@
 
 **M2b 추가 프레임(72장)**: 리그마다 shake 4 · interact_a 4 · interact_b 4 · happy 2 · sulk 2 = 12장을 더해 **리그당 26프레임, 상태 9개**가 됐다. 앵커 5개는 그대로이고, 조각 연결성 테스트가 전 상태·전 프레임을 검사한다.
 - 프레임레이트(fps): idle 2 · walk 8 · sit 2 · sleep 1 · interact_a/b 6 · happy 4 · sulk 2 · shake 8.
-- interact_a = 상대 쪽으로 기울여 앞발/손 내밀기, interact_b = 받는 쪽 끄덕임, happy = 1~2 px 작은 점프, sulk = 머리 숙이고 낮추기(등 돌리기는 렌더 flip), shake = M2c 나무 흔들기용(그려만 두고 아직 안 씀).
+- interact_a = 상대 쪽으로 기울여 앞발/손 내밀기, interact_b = 받는 쪽 끄덕임, happy = 1~2 px 작은 점프, sulk = 머리 숙이고 낮추기(등 돌리기는 렌더 flip), shake = M2c 에서 `gather`(나무 흔들기)가 쓴다.
 - 확인: `npm run capture:sheet -- --duet=all`(8종 듀엣 정지 컷), `--duet=<type>`.
 
 스킨 8종은 M2c에서 슬롯별 오버레이 + 앵커로 들어왔다(아래 "M2c 추가 그림").

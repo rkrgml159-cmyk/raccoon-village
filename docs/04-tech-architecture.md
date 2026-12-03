@@ -49,7 +49,7 @@ raccoon-village/
 │   ├── platform/             # Capacitor 어댑터, 웹 어댑터 (알림/저장/햅틱 추상화)
 │   ├── net/                  # Supabase 클라이언트, 스냅샷 동기화, 방문
 │   └── app/                  # 엔트리: /play, /w/:id
-├── data/                     # dialogue/*.json, artifacts.json, skins.json, holidays.json
+├── data/                     # dialogue/*.json, artifacts.json, economy.json, holidays.json, sprites/skins/<id>.json
 ├── assets/                   # sprites/, audio/, (원본은 Git LFS 또는 별도 저장소)
 └── tests/                    # vitest(unit), playwright(e2e)
 ```
@@ -75,7 +75,7 @@ raccoon-village/
 ### 스프라이트 파이프
 - 베이스 너구리: 1벌(idle, walk, sit, sleep, shake, interact ×2) 좌우 플립.
 - 팔레트 스왑: 셰이더(WebGL) 1개로 원본 팔레트 → 타깃 팔레트 매핑. 무늬 변형은 별도 오버레이 레이어.
-- 스킨: 프레임별 앵커 JSON(`anchors.json`)으로 위치. Aseprite 태그 → 내보내기 스크립트.
+- 스킨(M2c): 앵커 이름(`head`·`front`·`back`)과 리그별 위치를 스킨 파일(`data/sprites/skins/<id>.json`)에 둔다. Aseprite 내보내기 스크립트는 쓰지 않음.
 - 렌더 비용: 너구리 30마리 + 파티클에서도 모바일 60fps, 월페이퍼 30fps 캡.
 
 ### 오디오 (ASMR 믹서)

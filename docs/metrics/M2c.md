@@ -67,7 +67,9 @@
 **미측정(클라우드 세션 필요).** 이 PC 의 로컬 수치는 M2b(클라우드 SwiftShader)와 비교할 수 없어 재지 않았다. 숫자를 적지 않는다.
 
 - 한계: `/w/?n=30&seed=1` 10분의 활성 평균이 M2b 의 20.646 cpu_s/30s 의 1.1배, 즉 **22.71 cpu_s/30s 이하**. 숨김 ÷ 활성 **< 10%**.
-- 명령: `npm run measure:wall -- --n=30` (기준 비교), `npm run measure:wall -- --demo` (`/w/?demo=full&seed=1`, 12명 + 건물 6종 + 스킨 8종 — 새 기준값으로 기록).
+- 명령(기본값은 M1 기준 9.684 × 2.5 이고 `--out` 기본이 `docs/metrics/M2a.md` 라서, 아래 옵션 없이 돌리면 M2a 기록을 덮어쓴다. `--out` 에 `M2c.md` 를 주지 말 것: 스크립트가 파일 전체를 새로 써서 이 문서가 사라진다):
+  - 기준 비교: `npm run measure:wall -- --n=30 --base-active=20.646 --active-threshold=1.1 --base-label=M2b --out=docs/metrics/M2c-power.md`
+  - 데모 마을(`/w/?demo=full&speed=1&seed=1`, 12명 + 건물 6종 + 스킨 8종, 새 기준값으로 기록. 통과 판정은 참고용): `npm run measure:wall -- --demo --base-active=20.646 --active-threshold=1.1 --base-label=M2b --out=docs/metrics/M2c-power-demo.md`
 - 건물·스킨 때문에 늘어난 것: 스킨 조합 텍스처는 `종족|변형|스킨조합` 키로 한 번만 합성해 캐시하므로 스프라이트 수는 늘지 않는다. 결과는 클라우드 측정 뒤 이 절에 적는다.
 
 ## 시험 (2026-12-04, feat/m2c-homestead 814809b)
@@ -80,7 +82,7 @@
 | lint | `npx eslint . && npx prettier -c --end-of-line auto .` 통과(이 PC 는 `core.autocrlf=true` 라 `npm run lint` 의 `prettier -c .` 가 줄 끝으로 실패한다. CI(LF)는 `npm run lint` 그대로) |
 | e2e (Playwright, desktop + mobile) | 46 통과 · 2 건너뜀(쇼케이스는 desktop 전용, 듀엣 120초 시험은 desktop 전용) — M2b 는 14 통과 · 2 건너뜀. `tests/e2e/homestead.spec.ts` 16개 × 2 + `smoke.spec.ts` 8개 × 2 |
 
-e2e 는 4173 포트를 다른 프로젝트가 쓰고 있어 포트만 바꾼 설정(`.superpowers/sdd/2026-12-03-m2c-homestead/scratch/pw.config.ts`)으로 돌렸다.
+이 PC 에서는 4173 포트를 다른 프로젝트가 쓰고 있어 포트를 바꿔 e2e 를 돌렸다.
 
 도메인 시험이 지키는 것: 경제 시뮬(`Pacing.test.ts` — 시드 5 × 17일, 첫 10분·1일차·7일차·다 채우는 날·막힘 없음·방치 대 접속), 스냅샷 왕복·`parseSnapshot` 거부와 부분 복구·`tests/unit/save/fixtures/v1.json`(만든 뒤 고치지 않는 v1 저장 예), 방치 계산 경계(0·1분·8시간·음수·NaN), 탭 주인(`Ownership`), 구경 마을 불변(`SpectatorGolden.test.ts` — M2c 이전 코드에서 뽑은 기대값).
 
