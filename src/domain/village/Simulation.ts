@@ -7,6 +7,7 @@ import {
   type Needs,
 } from '../mind/Needs'
 import { gain, type Resource } from '../economy/Inventory'
+import type { Reward } from '../economy/Offline'
 import type { EconomyRules } from '../economy/Rules'
 import { artifactAt, emptyHome, regenStock, type Homestead } from '../homestead/Homestead'
 import type { SlotRef } from '../homestead/Slots'
@@ -37,6 +38,7 @@ import {
   homeWeights,
   pickDen,
   pickSlot,
+  stepCarry,
   stepHomeAct,
 } from './Homesteading'
 import { clampX } from './Lanes'
@@ -219,7 +221,8 @@ export function pet(
 ): { state: VillageState; got: boolean } {
   const r = state.residents.find((x) => x.id === id)
   const last = state.home.pettedAt[id]
-  const tooSoon = last !== undefined && nowMs - last < rules.heart.petEveryMs
+  // A stored time ahead of now (the clock went back) counts as past, or petting would lock up.
+  const tooSoon = last !== undefined && last <= nowMs && nowMs - last < rules.heart.petEveryMs
   if (!r || r.hidden || !Number.isFinite(nowMs) || tooSoon) return { state, got: false }
   const home: Homestead = {
     ...state.home,
@@ -231,6 +234,73 @@ export function pet(
 
 const faceToward = (from: number, to: number, keep: 'left' | 'right'): 'left' | 'right' =>
   to < from ? 'left' : to > from ? 'right' : keep
+
+const NOT_CARRIERS: readonly ResidentState[] = ['duet', 'approach', 'sleep', ...HOME_BUSY]
+const whole = (v: number): number => (Number.isFinite(v) && v > 0 ? Math.floor(v) : 0)
+
+/**
+ * The return show: up to `rules.carry.max` free residents (array order) walk acorns and glints
+ * from the nearest den (else the far end of their range) to `env.stashX`. Each carries one kind;
+ * the amounts add up to the reward. Hearts are not carried. Nothing to carry or nobody free:
+ * `state` itself. The inventory is not touched (`applyOffline` already filled it).
+ */
+export function startCarry(
+  state: VillageState,
+  reward: Reward,
+  env: SimEnv,
+  rules: EconomyRules,
+): VillageState {
+  const acorn = whole(reward.acorn)
+  const glint = whole(reward.glint)
+  const free = state.residents
+    .filter((r) => !r.hidden && !NOT_CARRIERS.includes(r.state))
+    .slice(0, rules.carry.max)
+  const n = free.length
+  if (n === 0 || acorn + glint === 0) return state
+  // Glint carriers: all when there are no acorns, none when alone, else a share of at least one.
+  const g =
+    acorn === 0
+      ? n
+      : glint === 0 || n === 1
+        ? 0
+        : Math.min(n - 1, Math.max(1, Math.round((n * glint) / (acorn + glint))))
+  const loads: { load: 'acorn' | 'glint'; amount: number }[] = []
+  const split = (load: 'acorn' | 'glint', total: number, count: number): void => {
+    const c = Math.min(count, total)
+    const each = Math.floor(total / c)
+    for (let k = 0; k < c; k++)
+      loads.push({ load, amount: k === 0 ? total - each * (c - 1) : each })
+  }
+  if (n - g > 0) split('acorn', acorn, n - g)
+  if (g > 0) split('glint', glint, g)
+
+  const { stashX, slotX } = env
+  const denXs = slotX
+    ? state.home.artifacts.filter((a) => a.kind === 'den').map((a) => slotX(a.i))
+    : []
+  const startX = (r: Resident): number => {
+    if (denXs.length > 0)
+      return denXs.reduce((best, x) => (Math.abs(x - r.x) < Math.abs(best - r.x) ? x : best))
+    const [lo, hi] = env.walkRangeOf(r.id)
+    return stashX !== undefined && Math.abs(lo - stashX) > Math.abs(hi - stashX) ? lo : hi
+  }
+  const carried = new Map(free.slice(0, loads.length).map((r, k) => [r.id, loads[k]]))
+  const residents = state.residents.map((r) => {
+    const load = carried.get(r.id)
+    if (!load) return r
+    const x = startX(r)
+    const out: Resident = {
+      ...withoutTarget(r),
+      state: 'carry',
+      stateT: rules.carry.ms,
+      x,
+      facing: stashX === undefined ? r.facing : faceToward(x, stashX, r.facing),
+      errand: { act: 'carry', ...load },
+    }
+    return out
+  })
+  return { ...state, residents }
+}
 
 /**
  * One pure simulation step. `dtMs` is real elapsed time: movement and duets run on it,
@@ -297,6 +367,15 @@ export function stepVillage(
     const m = s.minds[before.id]
     const profile = env.profileOf(before.species)
     if (HOME_ACTS.includes(before.state)) {
+      // carry is only a show (the reward is already in the inventory): it ends even without rules.
+      if (before.state === 'carry') {
+        const c = stepCarry(before, dtMs, env.stashX)
+        s.residents[i] = c.done ? toIdle(c.r) : c.r
+        const { load, amount } = before.errand ?? {}
+        if (c.done && load && amount)
+          homeEvents.push({ kind: 'deliver', id: before.id, load, amount })
+        continue
+      }
       if (!rules || !env.slotX) {
         s.residents[i] = toIdle(before)
         continue

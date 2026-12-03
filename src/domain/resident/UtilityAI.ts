@@ -150,7 +150,8 @@ function tickApproach(cur: Resident, dtMs: number, ctx: AIContext): Resident {
 }
 
 export function tick(r: Resident, dtMs: number, ctx: AIContext, rng: () => number): Resident {
-  if (r.state === 'duet') return r
+  // The village steps duet and carry itself.
+  if (r.state === 'duet' || r.state === 'carry') return r
   if (r.state === 'approach') {
     return tickApproach({ ...r, history: [...r.history], stateT: r.stateT - dtMs }, dtMs, ctx)
   }

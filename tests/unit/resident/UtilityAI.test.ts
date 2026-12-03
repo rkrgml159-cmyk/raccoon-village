@@ -310,6 +310,10 @@ describe('UtilityAI', () => {
       const r0 = { ...base, state: 'duet' as const, stateT: 100, duetId: 'b' }
       expect(tick(r0, 5000, aCtx, () => 0.5)).toBe(r0)
     })
+    it('carry state is untouched by tick (the village steps it)', () => {
+      const r0 = { ...base, state: 'carry' as const, stateT: 100 }
+      expect(tick(r0, 5000, aCtx, () => 0.5)).toBe(r0)
+    })
     it('history never contains duet or approach', () => {
       for (const st of ['approach', 'duet'] as const) {
         const r0 = { ...base, state: st, targetId: 'b', stateT: 1, history: [] }

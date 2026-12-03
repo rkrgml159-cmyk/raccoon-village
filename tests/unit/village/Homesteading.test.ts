@@ -14,6 +14,7 @@ import {
   createVillageState,
   freeBeds,
   pet,
+  startCarry,
   stepVillage,
   type SimEnv,
   type SimEvent,
@@ -539,6 +540,144 @@ describe('Homesteading', () => {
       }
       patch(s, id, { hidden: true })
       expect(pet(s, id, 1_000_000, TEST_RULES)).toEqual({ state: s, got: false })
+    })
+
+    it('a pettedAt in the future (clock went back) counts as past', () => {
+      const s = one()
+      s.home = { ...s.home, pettedAt: { [id]: 5_000_000 } }
+      const r = pet(s, id, 1_000_000, TEST_RULES)
+      expect(r.got).toBe(true)
+      expect(r.state.home.pettedAt[id]).toBe(1_000_000)
+    })
+  })
+
+  describe('carry', () => {
+    const many = (n: number, artifacts: Artifact[] = [den(2, 1)]): VillageState =>
+      village(
+        Array.from({ length: n }, (_, i) => createResident(`r${i}`, 0.1 + i * 0.1)),
+        artifacts,
+      )
+    const carriers = (s: VillageState): Resident[] => s.residents.filter((r) => r.state === 'carry')
+    const sum = (rs: Resident[], load: 'acorn' | 'glint'): number =>
+      rs.filter((r) => r.errand?.load === load).reduce((n, r) => n + (r.errand?.amount ?? 0), 0)
+    const STASH = env({ stashX: 0.05 })
+
+    it('up to carry.max residents carry exactly the reward from the den', () => {
+      const s = many(7)
+      const r = startCarry(s, { acorn: 12, glint: 2, heart: 0 }, STASH, TEST_RULES)
+      const cs = carriers(r)
+      expect(cs.map((c) => c.id)).toEqual(['r0', 'r1', 'r2', 'r3', 'r4'])
+      expect(sum(cs, 'acorn')).toBe(12)
+      expect(sum(cs, 'glint')).toBe(2)
+      for (const c of cs) {
+        expect(c.errand?.act).toBe('carry')
+        expect(c.errand?.amount).toBeGreaterThan(0)
+        expect(c.stateT).toBe(TEST_RULES.carry.ms)
+        expect(c.x).toBe(slotX(1, RANGE))
+      }
+      expect(get(r, 'r5')).toEqual(get(s, 'r5'))
+      expect(s.residents.every((x) => x.state === 'idle')).toBe(true)
+    })
+
+    it('nothing to carry or nobody free returns the same state', () => {
+      const s = many(3)
+      expect(startCarry(s, { acorn: 0, glint: 0, heart: 0 }, STASH, TEST_RULES)).toBe(s)
+      expect(startCarry(s, { acorn: 0, glint: 0, heart: 4 }, STASH, TEST_RULES)).toBe(s)
+      for (const id of ['r0', 'r1', 'r2']) patch(s, id, { state: 'sleep' })
+      expect(startCarry(s, { acorn: 3, glint: 0, heart: 0 }, STASH, TEST_RULES)).toBe(s)
+    })
+
+    it('busy residents are not picked', () => {
+      const s = many(7)
+      patch(s, 'r0', { state: 'duet', duetId: 'd0' })
+      patch(s, 'r1', { state: 'approach', targetId: 'r2' })
+      patch(s, 'r2', { state: 'sleep', hidden: true })
+      patch(s, 'r3', { state: 'gather', errand: { act: 'gather', at: { lane: 1, i: 2 } } })
+      patch(s, 'r4', { hidden: true })
+      const r = startCarry(s, { acorn: 12, glint: 2, heart: 0 }, STASH, TEST_RULES)
+      expect(carriers(r).map((c) => c.id)).toEqual(['r5', 'r6'])
+      expect(sum(carriers(r), 'acorn')).toBe(12)
+      expect(sum(carriers(r), 'glint')).toBe(2)
+    })
+
+    it('a lone carrier takes the acorns only; small amounts use fewer carriers', () => {
+      const one = startCarry(many(1), { acorn: 5, glint: 2, heart: 0 }, STASH, TEST_RULES)
+      expect(get(one, 'r0').errand).toEqual({ act: 'carry', load: 'acorn', amount: 5 })
+      const few = startCarry(many(7), { acorn: 0, glint: 2, heart: 0 }, STASH, TEST_RULES)
+      expect(carriers(few).map((c) => c.errand?.amount)).toEqual([1, 1])
+    })
+
+    it('without a den starts at the end of its range far from the stash', () => {
+      const reward = { acorn: 2, glint: 0, heart: 0 }
+      const r = startCarry(many(1, []), reward, STASH, TEST_RULES)
+      expect(get(r, 'r0').x).toBe(RANGE[1])
+      const right = startCarry(many(1, []), reward, env({ stashX: 0.9 }), TEST_RULES)
+      expect(get(right, 'r0').x).toBe(RANGE[0])
+      expect(get(right, 'r0').facing).toBe('right')
+      const noSlots = startCarry(
+        many(1),
+        reward,
+        env({ slotX: undefined, stashX: 0.9 }),
+        TEST_RULES,
+      )
+      expect(get(noSlots, 'r0').x).toBe(RANGE[0])
+    })
+
+    it('starts at the den nearest to each carrier', () => {
+      const s = many(7, [den(0, 0), den(2, 4)])
+      const r = startCarry(s, { acorn: 2, glint: 0, heart: 0 }, STASH, TEST_RULES)
+      expect(get(r, 'r0').x).toBe(slotX(0, RANGE))
+      expect(get(r, 'r1').x).toBe(slotX(0, RANGE))
+      const late = village([createResident('z', 0.8)], [den(0, 0), den(2, 4)])
+      const z = startCarry(late, { acorn: 2, glint: 0, heart: 0 }, STASH, TEST_RULES)
+      expect(get(z, 'z').x).toBe(slotX(4, RANGE))
+    })
+
+    it('walks 0.9 to the stash within carry.ms, delivers once and goes idle', () => {
+      const e = env({ slotX: () => 0.95, stashX: 0.05 })
+      const s = startCarry(many(1), { acorn: 12, glint: 0, heart: 0 }, e, TEST_RULES)
+      expect(get(s, 'r0').x).toBe(0.95)
+      const mid = run(s, 60, e, mulberry32(1)).state
+      expect(get(mid, 'r0').state).toBe('carry')
+      expect(get(mid, 'r0').x).toBeCloseTo(0.5, 2)
+      expect(get(mid, 'r0').facing).toBe('left')
+      const r = run(s, 200, e, mulberry32(1), 100, (st) => get(st, 'r0').state !== 'carry')
+      expect(r.state.realMs).toBeLessThanOrEqual(TEST_RULES.carry.ms)
+      expect(Math.abs(get(r.state, 'r0').x - 0.05)).toBeLessThanOrEqual(REACH)
+      expect(get(r.state, 'r0').state).toBe('idle')
+      expect(get(r.state, 'r0').errand).toBeUndefined()
+      const delivered = r.events.filter((x) => x.kind === 'deliver')
+      expect(delivered).toEqual([{ kind: 'deliver', id: 'r0', load: 'acorn', amount: 12 }])
+      expect(r.state.home.inventory).toEqual(s.home.inventory)
+    })
+
+    it('lands on the stash when its time runs out; one already there delivers at once', () => {
+      const carrying = (x: number, stateT: number): VillageState => {
+        const s = many(1, [])
+        const errand = { act: 'carry' as const, load: 'glint' as const, amount: 2 }
+        patch(s, 'r0', { x, state: 'carry', stateT, errand, facing: 'left' })
+        return s
+      }
+      const e = env({ stashX: 0.9 })
+      const late = run(carrying(0.1, 300), 2, e, mulberry32(1)).state
+      expect(get(late, 'r0').state).toBe('carry')
+      expect(get(late, 'r0').facing).toBe('right')
+      const r = stepVillage(late, 100, e, mulberry32(1))
+      expect(get(r.state, 'r0')).toMatchObject({ state: 'idle', x: 0.9 })
+      expect(r.events).toContainEqual({ kind: 'deliver', id: 'r0', load: 'glint', amount: 2 })
+      const there = stepVillage(carrying(0.9, 5000), 100, e, mulberry32(1))
+      expect(get(there.state, 'r0')).toMatchObject({ state: 'idle', facing: 'left' })
+      expect(there.events).toContainEqual({ kind: 'deliver', id: 'r0', load: 'glint', amount: 2 })
+    })
+
+    it('without stashX delivers on the first step; it also finishes without rules', () => {
+      for (const e of [env(), env({ rules: undefined, slotX: undefined, stashX: 0.05 })]) {
+        const s = startCarry(many(1), { acorn: 3, glint: 0, heart: 0 }, env(), TEST_RULES)
+        const steps = e.rules ? 1 : 200
+        const r = run(s, steps, e, mulberry32(1), 100, (st) => get(st, 'r0').state !== 'carry')
+        expect(get(r.state, 'r0').state).toBe('idle')
+        expect(r.events).toContainEqual({ kind: 'deliver', id: 'r0', load: 'acorn', amount: 3 })
+      }
     })
   })
 

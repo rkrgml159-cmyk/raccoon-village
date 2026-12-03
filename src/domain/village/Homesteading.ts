@@ -8,8 +8,8 @@ import { clampX } from './Lanes'
 
 export type HomeAct = 'gather' | 'peek'
 
-/** States that walk to or work at a building; the village steps them instead of `tick`. */
-export const HOME_ACTS: readonly ResidentState[] = ['errand', 'gather', 'peek']
+/** States that walk to or work at a building or the stash; the village steps them instead of `tick`. */
+export const HOME_ACTS: readonly ResidentState[] = ['errand', 'gather', 'peek', 'carry']
 /** Residents in these states are not pulled into a duet. */
 export const HOME_BUSY: readonly ResidentState[] = ['errand', 'gather', 'peek', 'carry']
 
@@ -107,6 +107,24 @@ export function pickSlot(
     }
   }
   return best && { lane: best.lane, i: best.i }
+}
+
+/**
+ * One step of a `carry` toward `stashX`, at remaining distance / remaining time so it lands by
+ * the end of its timer. `done` at the stash, out of time, or at once without a stash.
+ */
+export function stepCarry(
+  r: Resident,
+  dtMs: number,
+  stashX: number | undefined,
+): { r: Resident; done: boolean } {
+  if (stashX === undefined) return { r, done: true }
+  const stateT = r.stateT - dtMs
+  const diff = stashX - r.x
+  const x = stateT <= 0 ? stashX : r.x + (diff * dtMs) / r.stateT
+  const facing = diff < 0 ? 'left' : diff > 0 ? 'right' : r.facing
+  const next: Resident = { ...r, x, facing, stateT }
+  return { r: next, done: stateT <= 0 || Math.abs(stashX - x) <= REACH }
 }
 
 export interface HomeCtx {
