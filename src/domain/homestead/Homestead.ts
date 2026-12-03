@@ -1,0 +1,143 @@
+import { gain, spend, type Inventory } from '../economy/Inventory'
+import { costOf, type ArtifactKind, type EconomyRules } from '../economy/Rules'
+import { sameSlot, validSlot, type SlotRef } from './Slots'
+
+export interface Artifact extends SlotRef {
+  kind: ArtifactKind
+  stage?: number
+  stock?: number
+  spent: number
+}
+
+export type SkinSlot = 'head' | 'hand' | 'neck' | 'back'
+export type SkinSet = Partial<Record<SkinSlot, string>>
+
+export interface Homestead {
+  seed: number
+  joins: number
+  inventory: Inventory
+  artifacts: Artifact[]
+  unlockedSkins: string[]
+  skins: Record<string, SkinSet>
+  pettedAt: Record<string, number>
+  /** pairKey -> sim ms. Not saved. */
+  heartAt: Record<string, number>
+}
+
+export type Refusal = 'occupied' | 'max' | 'short' | 'capacity' | 'bigBeds' | 'invalid'
+
+export interface Census {
+  residents: number
+  /** Residents of the big species (quad-l, quad-deer). */
+  big: number
+}
+
+export function emptyHome(seed: number, start: Inventory): Homestead {
+  return {
+    seed,
+    joins: 0,
+    inventory: { ...start },
+    artifacts: [],
+    unlockedSkins: [],
+    skins: {},
+    pettedAt: {},
+    heartAt: {},
+  }
+}
+
+export function artifactAt(home: Homestead, at: SlotRef): Artifact | undefined {
+  return home.artifacts.find((a) => sameSlot(a, at))
+}
+
+const dens = (home: Homestead): Artifact[] => home.artifacts.filter((a) => a.kind === 'den')
+
+export function beds(home: Homestead): number {
+  return dens(home).reduce((n, a) => n + (a.stage ?? 1), 0)
+}
+
+export function bigBeds(home: Homestead): number {
+  return dens(home).reduce((n, a) => ((a.stage ?? 1) >= 2 ? n + (a.stage ?? 1) : n), 0)
+}
+
+export function capacity(home: Homestead, rules: EconomyRules): number {
+  return Math.min(rules.capacityMax, 1 + beds(home))
+}
+
+export function build(
+  home: Homestead,
+  kind: ArtifactKind,
+  at: SlotRef,
+  rules: EconomyRules,
+): Homestead | Refusal {
+  if (!validSlot(at)) return 'invalid'
+  if (artifactAt(home, at)) return 'occupied'
+  const rule = rules.artifacts[kind]
+  const built = home.artifacts.filter((a) => a.kind === kind).length
+  if (built >= rule.max) return 'max'
+  const price = costOf(rules, kind, built)
+  const inventory = spend(home.inventory, 'acorn', price)
+  if (!inventory) return 'short'
+  const art: Artifact = { kind, lane: at.lane, i: at.i, spent: price }
+  if (kind === 'den') art.stage = 1
+  if (rule.stock) art.stock = 0
+  return { ...home, inventory, artifacts: [...home.artifacts, art] }
+}
+
+export function move(home: Homestead, from: SlotRef, to: SlotRef): Homestead | Refusal {
+  if (!validSlot(from) || !validSlot(to)) return 'invalid'
+  const art = artifactAt(home, from)
+  if (!art) return 'invalid'
+  if (artifactAt(home, to)) return 'occupied'
+  return {
+    ...home,
+    artifacts: home.artifacts.map((a) => (a === art ? { ...a, lane: to.lane, i: to.i } : a)),
+  }
+}
+
+export function upgrade(home: Homestead, at: SlotRef, rules: EconomyRules): Homestead | Refusal {
+  if (!validSlot(at)) return 'invalid'
+  const art = artifactAt(home, at)
+  const steps = art && rules.artifacts[art.kind].upgrade
+  if (!art || !steps) return 'invalid'
+  const stage = art.stage ?? 1
+  if (stage >= rules.artifacts[art.kind].stages) return 'max'
+  const price = steps[stage - 1]
+  const inventory = spend(home.inventory, 'acorn', price)
+  if (!inventory) return 'short'
+  return {
+    ...home,
+    inventory,
+    artifacts: home.artifacts.map((a) =>
+      a === art ? { ...a, stage: stage + 1, spent: a.spent + price } : a,
+    ),
+  }
+}
+
+/** Full refund. Refuses when the beds left would not house the residents. */
+export function remove(
+  home: Homestead,
+  at: SlotRef,
+  rules: EconomyRules,
+  census: Census,
+): Homestead | Refusal {
+  if (!validSlot(at)) return 'invalid'
+  const art = artifactAt(home, at)
+  if (!art) return 'invalid'
+  const after: Homestead = { ...home, artifacts: home.artifacts.filter((a) => a !== art) }
+  if (capacity(after, rules) < census.residents) return 'capacity'
+  if (bigBeds(after) < census.big) return 'bigBeds'
+  return { ...after, inventory: gain(home.inventory, 'acorn', art.spent) }
+}
+
+/** Refills tree and well stock from sim time; bad or zero time returns `home`. */
+export function regenStock(home: Homestead, simDtMs: number, rules: EconomyRules): Homestead {
+  if (!Number.isFinite(simDtMs) || simDtMs <= 0) return home
+  return {
+    ...home,
+    artifacts: home.artifacts.map((a) => {
+      const s = rules.artifacts[a.kind].stock
+      if (!s) return a
+      return { ...a, stock: Math.min(s.max, (a.stock ?? 0) + simDtMs / s.everyMs) }
+    }),
+  }
+}
