@@ -72,6 +72,19 @@ async function hideAndLeave(page: Page): Promise<void> {
   await page.waitForTimeout(200)
 }
 
+/** Makes the page look hidden (or shown again) and tells it, without pagehide. */
+async function setHidden(page: Page, hidden: boolean): Promise<void> {
+  await page.evaluate((h) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => h })
+    const state = h ? 'hidden' : 'visible'
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
+}
+
+const artifactCount = (page: Page): Promise<number> =>
+  page.evaluate(() => window.__rv?.artifacts.length ?? -1)
+
 /** Clicks the middle of the `__rv.hit` box `key` once it is there. */
 async function tap(page: Page, key: string): Promise<void> {
   await expect.poll(() => hitKeys(page)).toContain(key)
@@ -365,6 +378,57 @@ test('two tabs: the one that saved last keeps the button', async ({ page, contex
   // A tab that lost the save must not write its old village back when it hides or closes.
   await hideAndLeave(page)
   expect(await stored(page)).toBe(raw)
+})
+
+test('a tab shown again follows the village another tab built', async ({ page, context }) => {
+  const errors = watchErrors(page)
+  await open(page, ROOT + AT)
+  await hideAndLeave(page)
+  const b = await context.newPage()
+  await open(b, ROOT + AT)
+  await tap(b, 'button')
+  await tapSlot(b, 'slot:1:2')
+  await tap(b, 'item:den')
+  await expect.poll(() => b.evaluate(() => window.__rv!.artifacts.length)).toBe(1)
+  await expect.poll(async () => (JSON.parse((await stored(b))!) as Snap).artifacts.length).toBe(1)
+  expect(await artifactCount(page)).toBe(0)
+  await setHidden(page, false)
+  await expect.poll(() => artifactCount(page)).toBe(1)
+  // B's stock, give or take a forage acorn found since.
+  expect((await inventory(page)).acorn).toBeGreaterThanOrEqual(START.acorn - DEN_COST)
+  expect((await inventory(page)).acorn).toBeLessThan(START.acorn)
+  expect(errors).toEqual([])
+})
+
+test('the wallpaper follows the play tab, once, after saves made while hidden', async ({
+  page,
+  context,
+}) => {
+  await open(page, ROOT + AT)
+  await expect.poll(() => stored(page)).not.toBeNull()
+  const w = await context.newPage()
+  const errors = watchErrors(w)
+  await open(w, `${ROOT}w/${AT}`)
+  expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
+  expect(await artifactCount(w)).toBe(0)
+  await setHidden(w, true)
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:1:2')
+  await tap(page, 'item:den')
+  await expect.poll(() => artifactCount(page)).toBe(1)
+  // More saves while the wallpaper is hidden: each hide and show of the play tab writes.
+  const saves: string[] = []
+  for (let k = 0; k < 3; k++) {
+    await setHidden(page, true)
+    await setHidden(page, false)
+    saves.push((await stored(page))!)
+  }
+  expect(new Set(saves).size).toBe(3)
+  expect(await artifactCount(w)).toBe(0)
+  await setHidden(w, false)
+  await expect.poll(() => artifactCount(w)).toBe(1)
+  expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
+  expect(errors).toEqual([])
 })
 
 test('demo village still: six kinds, twelve residents, no save', async ({ page }) => {
