@@ -49,7 +49,8 @@ export function makeDeps(mode: Mode, search = location.search): BootDeps {
     storage = undefined // blocked storage (private mode, policy): the village just is not kept
   }
   const store = createStore(storage, window)
-  const raw = store.read()
+  // A spectator village neither reads nor writes the save.
+  const raw = parsed.spectate ? null : store.read()
   const hasSave = raw !== null && parseSnapshot(raw, catalog) !== null
   const village = villageKind(mode, parsed.spectate, hasSave)
   const session =

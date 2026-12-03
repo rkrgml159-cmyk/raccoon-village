@@ -60,10 +60,16 @@ export class Session {
       this.save()
       const timer = win.setInterval(() => this.save(), AUTOSAVE_MS)
       const onHide = (): void => this.step('hidden')
+      // Back from the back-forward cache: pagehide stopped saving and visibilitychange may not come.
+      const onShow = (e: PageTransitionEvent): void => {
+        if (e.persisted && !doc.hidden) this.step('visible')
+      }
       win.addEventListener('pagehide', onHide)
+      win.addEventListener('pageshow', onShow)
       this.offs.push(
         () => win.clearInterval(timer),
         () => win.removeEventListener('pagehide', onHide),
+        () => win.removeEventListener('pageshow', onShow),
       )
     }
     this.offs.push(this.store.onExternal(() => this.step('external')))
