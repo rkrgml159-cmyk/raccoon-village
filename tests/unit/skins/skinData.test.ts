@@ -56,9 +56,30 @@ describe('skin data', () => {
     }
   })
 
+  it.each(Object.keys(RIGS))('draws sunglasses on %s with a frame, not a lone lens', (rig) => {
+    const def = SKINS.sunglasses
+    const cells = (def.rigs[rig].rows ?? def.rows).join('')
+    const count = (ch: string) => [...cells].filter((c) => c === ch).length
+    // 'a' frame and arms, 'k' lens: more lens than frame reads as a coloured eye.
+    expect(count('a')).toBeGreaterThanOrEqual(count('k'))
+    expect(count('h')).toBe(1)
+  })
+
   describe.each(Object.keys(SPECIES))('%s', (species) => {
     const variant = defaultVariant(SPECIES[species])
     const rig = RIGS[SPECIES[species].rig]
+
+    it('puts sunglasses over at least one eye pixel on idle[0]', () => {
+      const body = parsePixelMap(rig.frames.idle[0].rows, rig.size, SPRITE_ROLES)
+      const worn = draw(species, variant, { head: 'sunglasses' }, 'idle')
+      const bare = draw(species, variant, {}, 'idle')
+      const covered = body.cells.filter(
+        (role, k) =>
+          (role === 'E' || role === 'P') &&
+          worn.rgba.slice(k * 4, k * 4 + 4).join() !== bare.rgba.slice(k * 4, k * 4 + 4).join(),
+      )
+      expect(covered.length).toBeGreaterThan(0)
+    })
 
     it.each(IDS)('shows %s on idle[0]', (id) => {
       const set = { [SKINS[id].slot]: id }
