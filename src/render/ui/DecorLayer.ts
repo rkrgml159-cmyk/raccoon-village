@@ -133,7 +133,7 @@ export class DecorLayer {
   private rowSig = ''
   private rowState = ''
   private boxes: Box[] = []
-  /** `boxes[0, controls)` are the button and the row; the rest are slots and buildings. */
+  /** `boxes[0, controls)` are the button, the row and the empty-slot marks; then buildings. */
   private controls = 0
   private enabled = false
 
@@ -150,7 +150,7 @@ export class DecorLayer {
     scene.input.keyboard?.on('keydown-ESC', this.onEsc, this)
   }
 
-  /** True when (x, y) is on the button or the menu row (residents under them do not count). */
+  /** True when (x, y) is on the button, the menu row or a slot mark (they hide residents). */
   controlAt(x: number, y: number): boolean {
     return this.enabled && hitAt(this.boxes.slice(0, this.controls), x, y) !== undefined
   }
@@ -181,8 +181,11 @@ export class DecorLayer {
     ).map((b) => ({ ...b, key: `item:${b.key}` }))
     this.syncRow(v, row)
     const world = on ? this.worldBoxes(v.slots, button) : []
-    this.boxes = [button, ...row, ...world]
-    this.controls = 1 + row.length
+    // The marks are drawn over the residents: a tap on one is the slot's, whoever stands there.
+    const marks = world.filter((b) => b.key.startsWith('slot:'))
+    const buildings = world.filter((b) => !b.key.startsWith('slot:'))
+    this.boxes = [button, ...row, ...marks, ...buildings]
+    this.controls = 1 + row.length + marks.length
     return this.boxes
   }
 

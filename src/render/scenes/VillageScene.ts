@@ -360,7 +360,7 @@ export class VillageScene extends Phaser.Scene {
    * which shows a heart once the thought is gone and asks the session to save.
    */
   private tapResident(i: number, p: Phaser.Input.Pointer): void {
-    // The decor button and row lie over the residents; their taps are the decor layer's.
+    // The decor button, row and slot marks lie over the residents; their taps are the layer's.
     if (this.decorLayer?.controlAt(p.x, p.y)) return
     const r = this.residents[i]
     if (r && this.decor.mode !== 'off') return this.decorTap({ t: 'resident', id: r.id })
