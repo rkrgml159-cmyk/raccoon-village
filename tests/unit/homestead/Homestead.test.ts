@@ -149,6 +149,13 @@ describe('remove', () => {
     expect(remove(h, at(0, 0), R, { residents: 1, big: 1 })).toBe('bigBeds')
   })
 
+  it('lets non-dens go even when residents already exceed capacity', () => {
+    const h = place(rich(100), ['tree'])
+    const r = ok(remove(h, at(0, 0), R, { residents: 3, big: 1 }))
+    expect(r.artifacts).toEqual([])
+    expect(r.inventory.acorn).toBe(h.inventory.acorn + 3)
+  })
+
   it('removes non-dens freely and refuses an empty or bad slot', () => {
     const h = place(rich(100), ['tree'])
     expect(ok(remove(h, at(0, 0), R, { residents: 1, big: 0 })).artifacts).toEqual([])

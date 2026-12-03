@@ -113,7 +113,7 @@ export function upgrade(home: Homestead, at: SlotRef, rules: EconomyRules): Home
   }
 }
 
-/** Full refund. Refuses when the beds left would not house the residents. */
+/** Full refund. Removing a den is refused when the beds left would not house the residents. */
 export function remove(
   home: Homestead,
   at: SlotRef,
@@ -124,8 +124,10 @@ export function remove(
   const art = artifactAt(home, at)
   if (!art) return 'invalid'
   const after: Homestead = { ...home, artifacts: home.artifacts.filter((a) => a !== art) }
-  if (capacity(after, rules) < census.residents) return 'capacity'
-  if (bigBeds(after) < census.big) return 'bigBeds'
+  if (art.kind === 'den') {
+    if (capacity(after, rules) < census.residents) return 'capacity'
+    if (bigBeds(after) < census.big) return 'bigBeds'
+  }
   return { ...after, inventory: gain(home.inventory, 'acorn', art.spent) }
 }
 
