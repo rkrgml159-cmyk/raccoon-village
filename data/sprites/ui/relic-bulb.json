@@ -1,0 +1,26 @@
+{
+  "id": "relic-bulb",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "G": "#f4f8f8",
+    "g": "#b8c8cc",
+    "Y": "#f0b030",
+    "M": "#a0a098",
+    "m": "#6a6a64"
+  },
+  "rows": [
+    "....DDDD....",
+    "...DGGGgD...",
+    "..DGGYYGgD..",
+    "..DGYGGYgD..",
+    "..DGYGGYgD..",
+    "..DGGmmGgD..",
+    "...DGmmgD...",
+    "....DggD....",
+    "....DMmD....",
+    "....DmmD....",
+    "....DMmD....",
+    ".....DD....."
+  ]
+}

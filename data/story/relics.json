@@ -1,0 +1,87 @@
+[
+  {
+    "id": "rusty-spoon",
+    "from": "fixed",
+    "weight": 0
+  },
+  {
+    "id": "calendar",
+    "from": "fixed",
+    "weight": 0
+  },
+  {
+    "id": "translator",
+    "from": "fixed",
+    "weight": 0
+  },
+  {
+    "id": "wristwatch",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "ticket",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "poster",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "keys",
+    "from": "dig",
+    "weight": 3
+  },
+  {
+    "id": "phone",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "coin",
+    "from": "dig",
+    "weight": 3
+  },
+  {
+    "id": "remote",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "umbrella",
+    "from": "dig",
+    "weight": 3
+  },
+  {
+    "id": "bulb",
+    "from": "dig",
+    "weight": 3
+  },
+  {
+    "id": "speaker",
+    "from": "dig",
+    "weight": 2
+  },
+  {
+    "id": "signal-lens",
+    "from": "dig",
+    "weight": 1
+  },
+  {
+    "id": "id-card",
+    "from": "dig",
+    "weight": 1
+  },
+  {
+    "id": "fence-wire",
+    "from": "dig",
+    "weight": 1
+  },
+  {
+    "id": "clock-hand",
+    "from": "dig",
+    "weight": 1
+  }
+]

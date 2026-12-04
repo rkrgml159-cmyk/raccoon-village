@@ -1,0 +1,26 @@
+{
+  "id": "relic-poster",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "P": "#e8dcc0",
+    "p": "#b8a888",
+    "R": "#c83a32",
+    "k": "#5a4a3e",
+    "H": "#d08a5a"
+  },
+  "rows": [
+    "DDDDDDDDDDD.",
+    "DPPPPPPPPRD.",
+    "DPPkPPPPRRpD",
+    "DPkkkPPRRpD.",
+    "DPkkkPRRPPpD",
+    "DPkkkRRHHpD.",
+    "DPPPRRPHHHpD",
+    "DPPRRPHHHHD.",
+    "DPRRPPPHHpD.",
+    "DRRPPPPPpD..",
+    "DRpppppppD..",
+    "DDDDDDDDD..."
+  ]
+}

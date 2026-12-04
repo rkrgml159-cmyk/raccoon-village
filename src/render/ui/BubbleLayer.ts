@@ -3,7 +3,8 @@ import type { Bubble, BubbleQueue } from '@domain/speech/Bubbles'
 
 const POOL = 6
 const DEPTH = 2_000_000
-const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif'
+/** Balloon text font (the chapter name uses it too). */
+export const FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif'
 const TEXT_COLOR = '#2b2b2b'
 const BG_COLOR = 0xf4efe6
 const BG_ALPHA = 0.92

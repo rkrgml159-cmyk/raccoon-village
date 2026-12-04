@@ -12,12 +12,14 @@ import {
   applyAction,
   decorReduce,
   menuItems,
+  tapOf,
   type ActionCtx,
   type DecorState,
   type DecorTap,
   type MenuItem,
 } from '@domain/homestead/DecorMenu'
 import { ARTIFACT_KINDS } from '@domain/economy/Rules'
+import { deriveStory } from '@domain/story/Story'
 import { TEST_RULES as R } from '../economy/fixtures'
 
 const RANGE = [0.05, 0.95] as const
@@ -373,5 +375,46 @@ describe('applyAction', () => {
     const before = JSON.stringify(v.home)
     applyAction(v, { a: 'build', kind: 'den', at: at(0, 0) }, ctx)
     expect(JSON.stringify(v.home)).toBe(before)
+  })
+})
+
+describe('the book', () => {
+  const at12 = at(1, 2)
+  it.each<[DecorState, DecorTap, ReturnType<typeof decorReduce>]>([
+    [{ mode: 'off' }, { t: 'book' }, { state: { mode: 'off' } }],
+    [{ mode: 'on' }, { t: 'book' }, { state: { mode: 'book' }, action: { a: 'read' } }],
+    [
+      { mode: 'build', at: at12 },
+      { t: 'book' },
+      { state: { mode: 'book' }, action: { a: 'read' } },
+    ],
+    [{ mode: 'book' }, { t: 'book' }, { state: { mode: 'on' } }],
+    [{ mode: 'book' }, { t: 'esc' }, { state: { mode: 'on' } }],
+    [{ mode: 'book' }, { t: 'outside' }, { state: { mode: 'on' } }],
+    [{ mode: 'book' }, { t: 'button' }, { state: { mode: 'off' } }],
+    [{ mode: 'book' }, { t: 'relic', id: 'coin' }, { state: { mode: 'book', pick: 'coin' } }],
+    [{ mode: 'book', pick: 'coin' }, { t: 'panel' }, { state: { mode: 'book', pick: 'coin' } }],
+    [{ mode: 'book' }, { t: 'slot', at: at12 }, { state: { mode: 'book' } }],
+  ])('%o + %o', (s, tap, want) => expect(decorReduce(s, tap, [])).toEqual(want))
+  it('tapOf', () => {
+    expect(tapOf('book')).toEqual({ t: 'book' })
+    expect(tapOf('relic:coin')).toEqual({ t: 'relic', id: 'coin' })
+    expect(tapOf('panel')).toEqual({ t: 'panel' })
+    expect(tapOf('empty:coin')).toEqual({ t: 'panel' })
+  })
+  it('read clears unseen once', () => {
+    const v0 = village({ artifacts: [den(0)] })
+    const v = {
+      ...v0,
+      story: {
+        ...deriveStory(v0.home, v0.residents, { now: 0, season: 'winter' }),
+        unseen: 2,
+      },
+    }
+    expect(applyAction(v, { a: 'read' }, ctx).story!.unseen).toBe(0)
+    const seen = { ...v, story: { ...v.story, unseen: 0 } }
+    expect(applyAction(seen, { a: 'read' }, ctx)).toBe(seen)
+    const bare = village()
+    expect(applyAction(bare, { a: 'read' }, ctx)).toBe(bare)
   })
 })

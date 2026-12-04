@@ -12,6 +12,7 @@ import { initialNeeds } from '../mind/Needs'
 import { assignTraits } from '../mind/Traits'
 import { createResident, type Resident } from '../resident/Resident'
 import { mulberry32 } from '../rng'
+import type { Chapter } from '../story/Story'
 import type { SpeciesDef } from '../sprites/types'
 import { createVillageState, type SimEnv, type VillageState } from './Simulation'
 import { MAX_HUMANS, RACCOON_RATIO, createVillage, pickLaneSpread, pickWeighted } from './Village'
@@ -66,8 +67,11 @@ function pickSpecies(
   residents: Resident[],
   species: Record<string, SpeciesDef>,
   rng: () => number,
+  chapter?: Chapter,
 ): string {
   if (home.joins + 1 <= 2) return 'raccoon'
+  // The story gates the pool; a village without a story (chapter undefined) is unchanged.
+  if (chapter !== undefined && chapter < 2) return 'raccoon'
   const n = residents.length
   const raccoons = residents.filter((r) => r.species === 'raccoon').length
   if (raccoons / (n + 1) < RACCOON_RATIO) return 'raccoon'
@@ -75,6 +79,7 @@ function pickSpecies(
   const bigOk = census(residents, species).big + 1 <= bigBeds(home)
   const pool = Object.keys(species).filter((id) => {
     if (id === 'raccoon' || species[id].share <= 0) return false
+    if (id === 'human' && chapter !== undefined && chapter < 3) return false
     if (id === 'human' && (humans >= MAX_HUMANS || n < HUMANS_FROM)) return false
     return bigOk || !BIG_RIGS.includes(species[id].rig)
   })
@@ -86,8 +91,9 @@ export function nextSpecies(
   home: Homestead,
   residents: Resident[],
   species: Record<string, SpeciesDef>,
+  chapter?: Chapter,
 ): string {
-  return pickSpecies(home, residents, species, joinRng(home))
+  return pickSpecies(home, residents, species, joinRng(home), chapter)
 }
 
 /**
@@ -106,7 +112,7 @@ export function invite(
   if (!inventory) return 'short'
 
   const rng = joinRng(home)
-  const kind = pickSpecies(home, residents, input.species, rng)
+  const kind = pickSpecies(home, residents, input.species, rng, state.story?.chapter)
   const sp = input.species[kind]
   const variants = input.variantsOf(kind, sp)
   const variant = variants[Math.floor(rng() * variants.length)]

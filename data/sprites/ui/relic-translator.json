@@ -1,0 +1,26 @@
+{
+  "id": "relic-translator",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "B": "#8a9aa6",
+    "b": "#56636e",
+    "S": "#c4d2dc",
+    "Y": "#e8b84a",
+    "y": "#b07e2a"
+  },
+  "rows": [
+    ".......DD...",
+    ".......D....",
+    "..DDDDDDDD..",
+    "..DSSSSSSD..",
+    "..DSDBDBbD..",
+    "..DSBBBBbD..",
+    "..DSDBDBbD..",
+    "..DSBBBBbD..",
+    "..DSBYYBbD..",
+    "..DSBYyBbD..",
+    "..DBbbbbbD..",
+    "..DDDDDDDD.."
+  ]
+}

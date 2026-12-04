@@ -126,9 +126,9 @@ export function violations(lines: string[], forbidden: string[]): string[] {
   return lines.filter((l) => forbidden.some((w) => l.includes(w)))
 }
 
-const MAX_CHARS = 22
+export const MAX_CHARS = 22
 
-function isEmoji(cp: number): boolean {
+export function isEmoji(cp: number): boolean {
   return cp >= 0x1f000 || (cp >= 0x2600 && cp <= 0x27bf)
 }
 

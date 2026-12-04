@@ -1,0 +1,25 @@
+{
+  "id": "relic-phone",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "K": "#3a3a44",
+    "k": "#2a2a30",
+    "W": "#9aa4b4",
+    "S": "#5c6474"
+  },
+  "rows": [
+    "...DDDDDD...",
+    "..DSSSSSkD..",
+    "..DSKKKWkD..",
+    "..DSKKWKkD..",
+    "..DSKWKKkD..",
+    "..DSWKKKkD..",
+    "..DSKKKKkD..",
+    "..DSKKKKkD..",
+    "..DSKKKKkD..",
+    "..DSKKKKkD..",
+    "..DkkkkkkD..",
+    "...DDDDDD..."
+  ]
+}

@@ -5,6 +5,8 @@ import { TRAITS, type Trait } from '../mind/Traits'
 import type { Needs } from '../mind/Needs'
 import { createResident } from '../resident/Resident'
 import { RelationTable, pairKey } from '../social/Relations'
+import type { Chapter, StoryState } from '../story/Story'
+import type { Season } from '../time/DateContext'
 import { toIdle, type VillageState } from '../village/Simulation'
 
 export const SAVE_VERSION = 1
@@ -52,6 +54,8 @@ export interface VillageSnapshot {
    * (`simMs`), so the age is enough; time away is added on load by `applyOffline`.
    */
   heartAge: [string, number][]
+  /** Absent in saves made before stories (M2c); the village fills it in on load. */
+  story?: StoryState
 }
 
 /** The ids this build knows; anything else in a save is dropped. */
@@ -61,6 +65,7 @@ export interface SaveCatalog {
   kinds: readonly string[]
   /** species id -> its variant ids */
   variants: Readonly<Record<string, readonly string[]>>
+  relics: readonly string[]
 }
 
 const SKIN_SLOTS: readonly SkinSlot[] = ['head', 'hand', 'neck', 'back']
@@ -68,6 +73,7 @@ const NEED_KEYS: readonly (keyof Needs)[] = ['hunger', 'sleepy', 'bored', 'lonel
 const RESOURCES: readonly (keyof Inventory)[] = ['acorn', 'glint', 'heart']
 const FORBIDDEN_IDS: readonly string[] = ['__proto__', 'constructor', 'prototype']
 const MAX_DEN_STAGE = 3
+const SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter']
 /** A saved resident's size is kept inside these bounds (a save is user-editable storage). */
 export const MIN_SCALE = 0.25
 export const MAX_SCALE = 4
@@ -127,8 +133,15 @@ export function toSnapshot(
     relations: Object.entries(state.relations.snapshot()),
     met: [...state.met],
     heartAge: Object.entries(home.heartAt).map(([key, at]) => [key, Math.max(0, state.simMs - at)]),
+    ...(state.story ? { story: copyStory(state.story) } : {}),
   }
 }
+
+const copyStory = (s: StoryState): StoryState => ({
+  ...s,
+  relics: [...s.relics],
+  firsts: { ...s.firsts },
+})
 
 /** Rebuilds a village from a checked snapshot. Everyone starts idle; duets and grudges are not kept. */
 export function fromSnapshot(
@@ -182,6 +195,7 @@ export function fromSnapshot(
       pettedAt,
       heartAt: Object.fromEntries(snap.heartAge.map(([key, age]) => [key, snap.simMs - age])),
     },
+    ...(snap.story ? { story: copyStory(snap.story) } : {}),
   }
 }
 
@@ -191,7 +205,8 @@ export function fromSnapshot(
  * cooldowns are the save's: every writer loads the newest save before it writes, so the save holds
  * every heart ever saved, and `cur`'s own entries may be stale (a frozen background tab). Residents
  * bound for or asleep in a building the save no longer has at that slot go idle. Null when the
- * save is another village (seed, or `cur.residents` not its first ones).
+ * save is another village (seed, or `cur.residents` not its first ones). The story is the save's
+ * too, and none when the save has none (the caller derives it again, as on load).
  */
 export function followSnapshot(
   cur: VillageState,
@@ -219,7 +234,7 @@ export function followSnapshot(
   const minds = { ...cur.minds }
   for (const r of kept) minds[r.id] = { ...cur.minds[r.id], needs: loaded.minds[r.id].needs }
   for (const r of added) minds[r.id] = loaded.minds[r.id]
-  return {
+  const next: VillageState = {
     ...cur,
     residents: [...kept, ...added],
     minds,
@@ -227,6 +242,12 @@ export function followSnapshot(
     met: loaded.met,
     home,
   }
+  // The save's story or none: ours may be stale like the hearts above.
+  if (loaded.story) next.story = loaded.story
+  else delete next.story
+  // The hush is not saved, so it does not follow either (spec 9).
+  delete next.hush
+  return next
 }
 
 /** Old saves end up here. Only v 1 exists; anything else is not understood. */
@@ -346,6 +367,38 @@ function knownNames(v: unknown, known: ReadonlySet<string>): string[] {
   return [...out]
 }
 
+/**
+ * A saved story, or undefined when any field is out of shape (the village derives it again).
+ * Relics keep known ids once each, in order; `unseen` never exceeds them.
+ */
+export function parseStory(v: unknown, relics: ReadonlySet<string>): StoryState | undefined {
+  if (!isRecord(v)) return undefined
+  const chapter = own(v, 'chapter')
+  const peak = own(v, 'peak')
+  const unseen = own(v, 'unseen')
+  const firsts = own(v, 'firsts')
+  const ch2At = own(v, 'ch2At')
+  const ch2Season = own(v, 'ch2Season')
+  if (!isCount(chapter) || chapter > 4 || !isCount(peak) || !isCount(unseen)) return undefined
+  if (!isRecord(firsts)) return undefined
+  const beast = own(firsts, 'beast')
+  const human = own(firsts, 'human')
+  if (typeof beast !== 'boolean' || typeof human !== 'boolean') return undefined
+  if (ch2At !== undefined && !(isNum(ch2At) && ch2At >= 0)) return undefined
+  if (ch2Season !== undefined && !SEASONS.includes(ch2Season as Season)) return undefined
+  if (chapter === 2 && (ch2At === undefined || ch2Season === undefined)) return undefined
+  const found = knownNames(own(v, 'relics'), relics)
+  return {
+    chapter: chapter as Chapter,
+    relics: found,
+    ...(ch2At === undefined ? {} : { ch2At }),
+    ...(ch2Season === undefined ? {} : { ch2Season: ch2Season as Season }),
+    peak,
+    firsts: { beast, human },
+    unseen: Math.min(unseen, found.length),
+  }
+}
+
 /** `a|b` with both ids alive and in pairKey order. */
 function livePair(key: unknown, ids: ReadonlySet<string>): key is string {
   if (typeof key !== 'string') return false
@@ -436,6 +489,7 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
       heartAge.push([key, age])
     }
   const met = (rawMet as unknown[]).filter((k): k is string => livePair(k, ids))
+  const story = parseStory(own(obj, 'story'), new Set(catalog.relics))
 
   return {
     v: SAVE_VERSION,
@@ -450,5 +504,6 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
     relations,
     met: [...new Set(met)],
     heartAge,
+    ...(story ? { story } : {}),
   }
 }

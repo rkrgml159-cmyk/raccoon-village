@@ -1,0 +1,26 @@
+{
+  "id": "relic-calendar",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "W": "#f2ead8",
+    "w": "#c9bea6",
+    "K": "#c0443a",
+    "k": "#5a4a3e",
+    "S": "#b8b8b0"
+  },
+  "rows": [
+    "..DSD..DSD..",
+    ".DDSDDDDSDD.",
+    ".DKKKKKKKKD.",
+    ".DDDDDDDDDD.",
+    ".DWWWWWWWwD.",
+    ".DWkWkWkWwD.",
+    ".DWWWWWWWwD.",
+    ".DWkWkWkWwD.",
+    ".DWWWWWWWwD.",
+    ".DWWWWWWWwD.",
+    ".DwwwwwwwwD.",
+    ".DDDDDDDDDD."
+  ]
+}

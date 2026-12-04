@@ -12,6 +12,7 @@ import {
 } from '@domain/homestead/DecorMenu'
 import { slotX } from '@domain/homestead/Slots'
 import { LANES } from '@domain/village/Lanes'
+import { bookBox } from '@domain/story/BookLayout'
 
 const PHONE = { width: 390, height: 844 }
 const WIDE = { width: 1920, height: 1080 }
@@ -187,6 +188,21 @@ describe('clearOf', () => {
     expect(overlap(b, CORNER)).toBe(false)
     expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
   })
+
+  it.each([PHONE, WIDE])(
+    'the book button clears every slot, the menu row and the counters (%o)',
+    (v) => {
+      const book = bookBox(v)
+      const slots = grounds(v).map((g) => slotBox(g.key, g.x, g.y))
+      expect(slots).toHaveLength(15)
+      for (const s of slots) expect(overlap(book, s)).toBe(false)
+      for (const n of [2, 6, 8])
+        for (const r of layoutRow(keys(n), v, buttonBox(v))) expect(overlap(book, r)).toBe(false)
+      for (const c of counterBoxes(v)) expect(overlap(book, c)).toBe(false)
+      expect(overlap(book, buttonBox(v))).toBe(false)
+      expect(inside(book, v)).toBe(true)
+    },
+  )
 
   it('leaves boxes on a 1280x720 screen as they were', () => {
     const v = { width: 1280, height: 720 }

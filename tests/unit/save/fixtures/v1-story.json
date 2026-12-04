@@ -1,0 +1,80 @@
+{
+  "v": 1,
+  "seed": 11,
+  "savedAt": 1700000000000,
+  "simMs": 123456,
+  "joins": 2,
+  "inventory": { "acorn": 172, "glint": 9, "heart": 35 },
+  "unlockedSkins": ["flower", "scarf"],
+  "artifacts": [
+    { "kind": "den", "lane": 0, "i": 0, "stage": 2, "spent": 20 },
+    { "kind": "tree", "lane": 1, "i": 2, "stock": 1.5, "spent": 3 },
+    { "kind": "bench", "lane": 2, "i": 4, "spent": 8 },
+    { "kind": "well", "lane": 0, "i": 3, "stock": 0, "spent": 12 }
+  ],
+  "residents": [
+    {
+      "id": "raccoon-1",
+      "species": "raccoon",
+      "variant": "blonde|common|default|plain|chubby",
+      "scale": 1.1,
+      "lane": 1,
+      "u": 0.5000000000000001,
+      "traits": ["nightowl", "timid"],
+      "needs": {
+        "hunger": 0.4185612298548222,
+        "sleepy": 0.5751589418388903,
+        "bored": 0.31023855647072196,
+        "lonely": 0.27571431268006563
+      },
+      "skins": { "head": "flower", "neck": "scarf" }
+    },
+    {
+      "id": "raccoon-j1",
+      "species": "raccoon",
+      "variant": "albino|crab-eating|one-eye|plain|chubby",
+      "scale": 1.1,
+      "lane": 1,
+      "u": 1,
+      "traits": ["glutton", "curious"],
+      "needs": {
+        "hunger": 0.4274026847444475,
+        "sleepy": 0.5980904533527791,
+        "bored": 0.33763913549482827,
+        "lonely": 0.37276986688375474
+      },
+      "skins": {},
+      "pettedAt": 1699999995000
+    },
+    {
+      "id": "raccoon-j2",
+      "species": "raccoon",
+      "variant": "grey|common|wide|3|chubby",
+      "scale": 1.1,
+      "lane": 1,
+      "u": 1,
+      "traits": ["timid", "nightowl"],
+      "needs": {
+        "hunger": 0.45820456026121975,
+        "sleepy": 0.5478751761838794,
+        "bored": 0.36970251575112345,
+        "lonely": 0.2605570380575955
+      },
+      "skins": { "hand": "candy" }
+    }
+  ],
+  "relations": [
+    ["raccoon-1|raccoon-j1", 0.4],
+    ["raccoon-j1|raccoon-j2", -0.3]
+  ],
+  "met": ["raccoon-1|raccoon-j1", "raccoon-j1|raccoon-j2"],
+  "story": {
+    "chapter": 3,
+    "relics": ["rusty-spoon", "calendar", "coin"],
+    "ch2At": 1699000000000,
+    "ch2Season": "autumn",
+    "peak": 7,
+    "firsts": { "beast": false, "human": false },
+    "unseen": 2
+  }
+}

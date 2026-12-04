@@ -4,12 +4,16 @@ import traitsJson from '../../../data/behavior/traits.json'
 import thoughtsJson from '../../../data/dialogue/thoughts.json'
 import forbiddenJson from '../../../data/dialogue/forbidden.json'
 import uiJson from '../../../data/ui.json'
+import relicsJson from '../../../data/story/relics.json'
+import relicTextJson from '../../../data/dialogue/relics.json'
+import storyJson from '../../../data/dialogue/story.json'
 import economyJson from '../../../data/economy.json'
 import artifactsJson from '../../../data/artifacts.json'
 import { validateRules } from '../economy/Rules'
 import { validateArtifactSprite, type ArtifactSprite } from '../homestead/ArtifactSprite'
 import { validateIcon, type IconDef } from './Icon'
 import { validateSkin, type SkinDef } from '../skins/Skins'
+import { validateRelics, validateRelicText, validateStoryText } from '../story/RelicData'
 import { validateThoughts } from '../speech/Thoughts'
 import { validateTraitTable, type TraitTable } from '../mind/Traits'
 import type { PartDef, RigDef, SceneDef, SpeciesDef, TileDef } from './types'
@@ -51,6 +55,16 @@ export const BEHAVIOR_TRAITS: TraitTable = validateTraitTable(traitsJson)
 export const FORBIDDEN: string[] = forbiddenJson as string[]
 
 export const THOUGHTS = validateThoughts(thoughtsJson, FORBIDDEN)
+
+export const RELICS = validateRelics(relicsJson)
+
+export const RELIC_TEXT = validateRelicText(
+  relicTextJson,
+  RELICS.map((r) => r.id),
+  FORBIDDEN,
+)
+
+export const STORY_TEXT = validateStoryText(storyJson, FORBIDDEN)
 
 export const UI = uiJson as {
   soundOn: string

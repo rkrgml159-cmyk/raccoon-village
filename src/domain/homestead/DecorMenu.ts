@@ -7,6 +7,7 @@ import type { SimEnv, VillageState } from '../village/Simulation'
 import { artifactAt, build, move, remove, upgrade, type Homestead } from './Homestead'
 import type { SlotRef } from './Slots'
 import { isPortrait } from '../village/Lanes'
+import { markSeen } from '../story/Story'
 
 export type DecorState =
   | { mode: 'off' }
@@ -15,6 +16,7 @@ export type DecorState =
   | { mode: 'artifact'; at: SlotRef }
   | { mode: 'move'; at: SlotRef }
   | { mode: 'resident'; id: string }
+  | { mode: 'book'; pick?: string }
 
 export type DecorTap =
   | { t: 'button' }
@@ -24,6 +26,9 @@ export type DecorTap =
   | { t: 'item'; key: string }
   | { t: 'outside' }
   | { t: 'esc' }
+  | { t: 'book' }
+  | { t: 'relic'; id: string }
+  | { t: 'panel' }
 
 export type HomeAction =
   | { a: 'build'; kind: ArtifactKind; at: SlotRef }
@@ -32,6 +37,7 @@ export type HomeAction =
   | { a: 'upgrade'; at: SlotRef }
   | { a: 'invite' }
   | { a: 'skin'; id: string; skin: string }
+  | { a: 'read' }
 
 export interface MenuItem {
   key: string
@@ -153,6 +159,12 @@ export function decorReduce(
 ): { state: DecorState; action?: HomeAction } {
   if (s.mode === 'off') return { state: tap.t === 'button' ? ON : s }
   if (tap.t === 'button') return { state: { mode: 'off' } }
+  if (s.mode === 'book') {
+    if (tap.t === 'book' || tap.t === 'esc' || tap.t === 'outside') return { state: ON }
+    // The open book covers the world: only a found relic's cell does anything.
+    return { state: tap.t === 'relic' ? { mode: 'book', pick: tap.id } : s }
+  }
+  if (tap.t === 'book') return { state: { mode: 'book' }, action: { a: 'read' } }
   if (s.mode === 'on') {
     if (tap.t === 'esc' || tap.t === 'outside') return { state: { mode: 'off' } }
     return { state: tap.t === 'item' ? s : open(tap) }
@@ -198,6 +210,8 @@ export function applyAction(v: VillageState, action: HomeAction, ctx: ActionCtx)
       if (typeof unlocked === 'string') return v
       return apply(v, wear(unlocked, action.id, action.skin, ctx.skins))
     }
+    case 'read':
+      return markSeen(v)
   }
 }
 
@@ -339,9 +353,15 @@ export function hitAt(boxes: readonly Box[], x: number, y: number): Box | undefi
   return boxes.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h)
 }
 
-/** The tap a hit key stands for (`button`, `item:<key>`, `slot:<lane>:<i>`, `artifact:<lane>:<i>`). */
+/**
+ * The tap a hit key stands for (`button`, `item:<key>`, `slot:<lane>:<i>`, `artifact:<lane>:<i>`,
+ * and in the book `book`, `relic:<id>`, `empty:<id>`, `panel`).
+ */
 export function tapOf(key: string): DecorTap {
   if (key === 'button') return { t: 'button' }
+  if (key === 'book') return { t: 'book' }
+  if (key === 'panel' || key.startsWith('empty:')) return { t: 'panel' }
+  if (key.startsWith('relic:')) return { t: 'relic', id: key.slice(6) }
   if (key.startsWith('item:')) return { t: 'item', key: key.slice(5) }
   const m = /^(slot|artifact):([0-2]):(\d+)$/.exec(key)
   if (!m) return { t: 'outside' }

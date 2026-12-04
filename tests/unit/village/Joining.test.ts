@@ -8,6 +8,7 @@ import { profileFor } from '@domain/resident/UtilityAI'
 import { createResident, type Resident } from '@domain/resident/Resident'
 import { bigBeds, emptyHome, type Artifact, type Homestead } from '@domain/homestead/Homestead'
 import { slotX } from '@domain/homestead/Slots'
+import { deriveStory } from '@domain/story/Story'
 import type { SimEnv, VillageState } from '@domain/village/Simulation'
 import {
   BIG_RIGS,
@@ -250,5 +251,34 @@ describe('nextSpecies', () => {
     expect(nextSpecies(home(3), mixed, fox)).toBe('fox')
     const two = [...mixed, createResident('fox-j4', 0.5, { species: 'fox' })]
     expect(nextSpecies(home(4), two, fox)).toBe('raccoon')
+  })
+  it('the chapter gates the pool (M3a 5)', () => {
+    const fox = { raccoon: sp('raccoon', 0), fox: sp('quad-s', 5) }
+    const human = { raccoon: sp('raccoon', 0), human: sp('biped', 1) }
+    const both = { raccoon: sp('raccoon', 0), fox: sp('quad-s', 5), human: sp('biped', 1000) }
+    expect(nextSpecies(home(2), crowd(3), fox, 0)).toBe('raccoon')
+    expect(nextSpecies(home(2), crowd(3), fox, 1)).toBe('raccoon')
+    expect(nextSpecies(home(2), crowd(3), fox, 2)).toBe('fox')
+    expect(nextSpecies(home(5), crowd(6), human, 2)).toBe('raccoon')
+    expect(nextSpecies(home(5), crowd(6), both, 2)).toBe('fox')
+    expect(nextSpecies(home(5), crowd(6), human, 3)).toBe('human')
+    expect(nextSpecies(home(5), crowd(6), human)).toBe('human')
+  })
+})
+
+describe('invite and the story', () => {
+  it('invite follows the story chapter', () => {
+    let s = village(7, [3, 3], 99)
+    s = join(join(s).state).state // joins 1-2 are raccoons anyway
+    const base = deriveStory(s.home, s.residents, { now: 0, season: 'winter' })
+    const ch1 = { ...s, story: { ...base, chapter: 1 as const } }
+    expect(join(ch1).joined.species).toBe('raccoon')
+    const ch2 = { ...s, story: { ...base, chapter: 2 as const } }
+    const want = nextSpecies(ch2.home, ch2.residents, SPECIES, 2)
+    expect(want).not.toBe('raccoon')
+    expect(want).not.toBe('human')
+    expect(join(ch2).joined.species).toBe(want)
+    // no story: the chapter-less path, same species and same draws as before
+    expect(join(s).joined.species).toBe(nextSpecies(s.home, s.residents, SPECIES))
   })
 })

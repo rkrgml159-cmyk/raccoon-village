@@ -1,0 +1,24 @@
+{
+  "id": "relic-ticket",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "T": "#f0dca0",
+    "t": "#c8b070",
+    "a": "#8a6a3a"
+  },
+  "rows": [
+    "............",
+    "............",
+    "..DDDDDDDD..",
+    "DDDTTTTTTDDD",
+    "DTTTTTTTTTtD",
+    "DTTTTTTaTTtD",
+    "DTaaaaaaaTtD",
+    "DTTTTTTaTTtD",
+    "DttttttttttD",
+    "DDDttttttDDD",
+    "..DDDDDDDD..",
+    "............"
+  ]
+}

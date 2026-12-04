@@ -5,7 +5,7 @@ import type { Mode } from '@domain/wallpaper/PowerPolicy'
 import { VillageScene } from '@render/scenes/VillageScene'
 import { WindSynth } from '@render/audio/WindSynth'
 import { bindPowerPolicy } from './powerBinding'
-import { ECONOMY, SPECIES } from '@domain/sprites/catalog'
+import { ECONOMY, RELICS, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { ARTIFACT_KINDS, type EconomyRules } from '@domain/economy/Rules'
 import { parseSnapshot, type SaveCatalog } from '@domain/save/Snapshot'
@@ -41,6 +41,7 @@ export function makeDeps(mode: Mode, search = location.search): BootDeps {
     skins: Object.keys(ECONOMY.skins),
     kinds: ARTIFACT_KINDS,
     variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+    relics: RELICS.map((r) => r.id),
   }
   let storage: Storage | undefined
   try {

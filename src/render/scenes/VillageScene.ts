@@ -49,9 +49,12 @@ import {
   BEHAVIOR_TRAITS,
   FOREST,
   PARTS,
+  RELICS,
+  RELIC_TEXT,
   RIGS,
   SKINS,
   SPECIES,
+  STORY_TEXT,
   THOUGHTS,
   TILES,
   UI,
@@ -59,14 +62,27 @@ import {
 } from '@domain/sprites/catalog'
 import { STATES } from '@domain/sprites/validateRig'
 import { skinKey } from '@domain/skins/Skins'
+import { isHushed } from '@domain/story/Hush'
+import { bookLayout } from '@domain/story/BookLayout'
+import { markSeen } from '@domain/story/Story'
+import { settleAction, tickStory, type StoryEvent } from '@domain/story/StoryActions'
 import { SpriteBank, lookKey } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
-import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
+import { ChapterCaption } from '../ui/ChapterCaption'
+import { DecorLayer, decorIconKey, decorSlots, type DecorView } from '../ui/DecorLayer'
 import { CarryIcons, HomesteadLayer, bufferTexture } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
-import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
+import {
+  X_FALLBACK,
+  joinerRange,
+  makeVillage,
+  storyClock,
+  walkRange,
+  withStory,
+  type RangeCtx,
+} from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
 const FADE_IN_MS = 250
@@ -145,7 +161,10 @@ export class VillageScene extends Phaser.Scene {
   private readonly rebuild = new RebuildGate()
   private decor: DecorState = { mode: 'off' }
   private decorLayer?: DecorLayer
+  private caption?: ChapterCaption
   private owner?: Owner
+  /** The story `window.__rv.story` was last built from (rebuilt only when it changes). */
+  private rvStory?: VillageState['story']
   /** Night grey on resident sprites, and the sky bottom it was computed from. */
   private tint = NO_TINT
   private tintSky = ''
@@ -205,10 +224,13 @@ export class VillageScene extends Phaser.Scene {
       this.homestead = new HomesteadLayer(this, ARTIFACT_SPRITES, this.rules, FOREST.palettes)
       this.carryIcons = new CarryIcons(this, UI_ICONS)
     }
-    // Decor mode only in a saved village (spec 7: not spectator, demo or wallpaper).
+    // Decor mode and the story only in a saved village (spec 7: not spectator, demo or wallpaper).
     this.decor = { mode: 'off' }
-    if (this.rules && deps.village === 'saved' && deps.mode === 'play' && this.interactive)
+    if (this.storyLive) {
       this.decorLayer = new DecorLayer(this, UI_ICONS, (tap) => this.decorTap(tap))
+      this.caption = new ChapterCaption(this)
+      this.env.relics = RELICS
+    }
     if (isSheet(deps.opts.sheet)) {
       for (const sprite of this.sprites) sprite.setVisible(false)
       if (deps.opts.sheet === SKIN_SHEET) this.buildSkinSheet()
@@ -253,6 +275,8 @@ export class VillageScene extends Phaser.Scene {
       this.carryIcons?.destroy()
       this.decorLayer?.destroy()
       this.decorLayer = undefined
+      this.caption?.destroy()
+      this.caption = undefined
       this.homestead = undefined
       this.carryIcons = undefined
       offHome()
@@ -262,6 +286,7 @@ export class VillageScene extends Phaser.Scene {
       if (this.resizeTimer) clearTimeout(this.resizeTimer)
     })
 
+    this.rvStory = undefined // a new __rv: its story is built on the next frame
     window.__rv = {
       ready: false,
       ctx: this.ctx,
@@ -329,6 +354,7 @@ export class VillageScene extends Phaser.Scene {
     this.syncDecor()
     this.updateDebug()
     const alive = this.syncBubbles()
+    const caption = this.caption?.sync(this.time.now)
 
     if (window.__rv) {
       window.__rv.inventory = this.sim.home.inventory
@@ -343,6 +369,18 @@ export class VillageScene extends Phaser.Scene {
       if (deps.opts.debug) window.__rv.minds = this.sim.minds
       window.__rv.duetLog = this.sim.duetLog
       window.__rv.bubbles = alive
+      const { story, hush } = this.sim
+      if (story !== this.rvStory) {
+        this.rvStory = story
+        window.__rv.story = story && {
+          chapter: story.chapter,
+          relics: [...story.relics],
+          unseen: story.unseen,
+        }
+      }
+      window.__rv.caption = caption
+      window.__rv.hush = hush?.id
+      window.__rv.book = this.decor.mode === 'book' ? { pick: this.decor.pick } : undefined
       if (!this.ready) {
         this.ready = true
         window.__rv.ready = true
@@ -354,6 +392,49 @@ export class VillageScene extends Phaser.Scene {
   private get interactive(): boolean {
     const o = this.deps.opts
     return !o.still && !this.showcase && !this.duetMode && !isSheet(o.sheet)
+  }
+
+  /**
+   * The village where the story runs: decor mode can be turned on (rules, saved, play mode, live).
+   * Chapters, relic digs, hushes and chapter names happen only here.
+   */
+  private get storyLive(): boolean {
+    const { deps } = this
+    return (
+      this.rules !== undefined &&
+      deps.village === 'saved' &&
+      deps.mode === 'play' &&
+      this.interactive
+    )
+  }
+
+  /** What the story did: a chapter shows its name, a found relic sparkles over its finder. */
+  private handleStory(events: readonly StoryEvent[]): void {
+    for (const ev of events) {
+      if (ev.kind === 'chapter') this.caption?.show(STORY_TEXT.chapters[ev.to], this.time.now)
+      else if (ev.kind === 'relic' && ev.by !== undefined) this.sparkle(ev.by)
+    }
+  }
+
+  /**
+   * A sparkle balloon over resident `id` (a relic was found), like the petting heart.
+   * None during the hush: the relic is kept and saved without one.
+   */
+  private sparkle(id: string): void {
+    if (this.sim.hush) return
+    this.bubbles.push(
+      { residentId: id, kind: 'icon', text: UI.icons.sparkle, ttlMs: BUBBLE_TTL.icon },
+      this.time.now,
+    )
+  }
+
+  /** One chapter step on the clock; a change shows and is saved. */
+  private checkChapter(): void {
+    const { state, events } = tickStory(this.sim, storyClock(this.deps.clock))
+    if (events.length === 0) return
+    this.setSim(state)
+    this.handleStory(events)
+    this.bus.emit('homeChanged', {})
   }
 
   private syncBubbles(): Bubble[] {
@@ -467,6 +548,12 @@ export class VillageScene extends Phaser.Scene {
     this.residents = state.residents
     const now = this.time.now
     for (const ev of events) this.handleEvent(ev, now)
+    if (events.some((ev) => ev.kind === 'relic')) {
+      // A found relic may turn the chapter (ten relics); either way it is saved now.
+      const before = this.sim
+      this.checkChapter()
+      if (this.sim === before) this.bus.emit('homeChanged', {})
+    }
     for (let i = 0; i < this.residents.length; i++) this.pose(i)
   }
 
@@ -504,6 +591,9 @@ export class VillageScene extends Phaser.Scene {
         this.bubbles.push(b, now)
         break
       }
+      case 'relic':
+        this.sparkle(ev.id)
+        break
       default:
         break
     }
@@ -519,7 +609,10 @@ export class VillageScene extends Phaser.Scene {
       r.state === 'duet' && r.duetId !== undefined
         ? this.sim.duets.find((d) => d.id === r.duetId)
         : undefined
-    if (duet) {
+    if (isHushed(this.sim, r)) {
+      // Standing still for a newcomer: idle, facing it (the sim turned the head).
+      key = animKey(r.species, r.variant, 'idle', this.skinKeys[i])
+    } else if (duet) {
       const role = duet.a === r.id ? 'a' : 'b'
       const cue = scriptFor(duet.type, duet.step, role)
       key = animKey(r.species, r.variant, cue.anim, this.skinKeys[i])
@@ -745,6 +838,8 @@ export class VillageScene extends Phaser.Scene {
     } else if (this.ctx.skyKey !== prev.skyKey) {
       this.blender.setTarget(getSky(this.ctx.skyKey))
     }
+    // The clock waits while a chapter name shows, so the next one cannot replace it within 4 s.
+    if (this.storyLive && !this.caption?.showing(this.time.now)) this.checkChapter()
   }
 
   private applyLayout(): void {
@@ -900,9 +995,18 @@ export class VillageScene extends Phaser.Scene {
     const { state, action } = decorReduce(this.decor, tap, menuItems(this.decor, this.sim, ctx))
     this.decor = state
     if (!action) return
-    const next = applyAction(this.sim, action, ctx)
-    if (next === this.sim) return
-    this.setSim(next)
+    const prev = this.sim
+    const next = applyAction(prev, action, ctx)
+    if (next === prev) return
+    if (this.storyLive) {
+      const settled = settleAction(prev, next, action, storyClock(this.deps.clock), {
+        rules: this.rules,
+        relics: RELICS,
+        slotX: this.env.slotX,
+      })
+      this.setSim(settled.state)
+      this.handleStory(settled.events)
+    } else this.setSim(next)
     this.bus.emit('homeChanged', {})
   }
 
@@ -913,6 +1017,14 @@ export class VillageScene extends Phaser.Scene {
     // Another tab took the save: no button, and decor mode ends.
     const enabled = this.owner?.decor ?? true
     if (!enabled) this.decor = { mode: 'off' }
+    // While the codex is open, a relic found meanwhile is seen at once (spec 8).
+    if (this.decor.mode === 'book') {
+      const seen = markSeen(this.sim)
+      if (seen !== this.sim) {
+        this.setSim(seen)
+        this.bus.emit('homeChanged', {})
+      }
+    }
     const isKind = (k: string): k is ArtifactKind =>
       (ARTIFACT_KINDS as readonly string[]).includes(k)
     const hit = layer.sync({
@@ -930,8 +1042,32 @@ export class VillageScene extends Phaser.Scene {
           skins: SKINS,
           icons: UI_ICONS,
         }),
+      book: this.bookView(),
     })
     if (window.__rv) window.__rv.hit = hit
+  }
+
+  /** The codex for the decor screen: only where the story runs; its contents while it is open. */
+  private bookView(): DecorView['book'] {
+    const { story } = this.sim
+    if (!this.storyLive || !story) return undefined
+    const d = this.decor
+    if (d.mode !== 'book') return { unseen: story.unseen > 0 }
+    const found = new Set(story.relics)
+    const view = { width: this.scale.width, height: this.scale.height }
+    return {
+      unseen: story.unseen > 0,
+      open: {
+        layout: bookLayout(
+          view,
+          RELICS.map((r) => r.id),
+          found,
+        ),
+        chapter: STORY_TEXT.chapters[story.chapter],
+        text: d.pick === undefined ? undefined : RELIC_TEXT[d.pick],
+        found,
+      },
+    }
   }
 
   /** What the session drives: save, follow another tab, time-away reward, owner flags. */
@@ -942,9 +1078,9 @@ export class VillageScene extends Phaser.Scene {
         // The same village, newer: follow it in place so nobody jumps back to the saved spot.
         // New residents get sprites in syncResidentSprites, buildings in HomesteadLayer.sync.
         const followed = this.rebuild.pending ? null : followSnapshot(this.sim, snap, this.visible)
-        if (followed) return this.setSim(followed)
+        if (followed) return this.setSim(withStory(this.deps, followed))
         // The state changes now, so a reward or save right after this call sees the new village.
-        this.setSim(fromSnapshot(snap, this.visible))
+        this.setSim(withStory(this.deps, fromSnapshot(snap, this.visible)))
         if (!this.rebuild.request()) return // one restart is already queued; it will build this newer village
         this.scene.restart()
       },

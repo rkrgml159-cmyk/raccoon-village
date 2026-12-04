@@ -2,7 +2,9 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { TEST_RULES as R } from '../economy/fixtures'
-import { BEHAVIOR_TRAITS, SPECIES } from '@domain/sprites/catalog'
+import { BEHAVIOR_TRAITS, RELICS, SPECIES } from '@domain/sprites/catalog'
+import { ensureStory, isBeast, type StoryState } from '@domain/story/Story'
+import { fullVillage } from '../economy/harness'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { profileFor } from '@domain/resident/UtilityAI'
@@ -53,6 +55,7 @@ const catalog: SaveCatalog = {
   skins: Object.keys(R.skins),
   kinds: Object.keys(R.artifacts),
   variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+  relics: RELICS.map((r) => r.id),
 }
 
 /** Three residents, four artifacts, skins, relations, met and a petted resident. */
@@ -748,5 +751,144 @@ describe('followSnapshot', () => {
       const [a, b] = ids(next)
       expect(Object.fromEntries(snapOf(next).heartAge)).toEqual({ [pairKey(a, b)]: 10 * HOUR })
     })
+  })
+})
+
+const T0 = 1_780_000_000_000
+const STORY: StoryState = {
+  chapter: 3,
+  relics: ['rusty-spoon', 'calendar', 'coin'],
+  ch2At: 1_699_000_000_000,
+  ch2Season: 'autumn',
+  peak: 7,
+  firsts: { beast: true, human: false },
+  unseen: 2,
+}
+const fixture = (name: string): any =>
+  JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8'))
+const withStory = (story: unknown): string => JSON.stringify({ ...fixture('v1.json'), story })
+
+describe('story in the save', () => {
+  it('round-trips', () => {
+    const s = { ...createHomeVillage(11, input, R), story: STORY }
+    const snap = parseSnapshot(JSON.stringify(toSnapshot(s, RANGE, SAVED_AT)), catalog)!
+    expect(snap.story).toEqual(STORY)
+    expect(fromSnapshot(snap, RANGE).story).toEqual(STORY)
+  })
+  it('no story, no key', () => {
+    const bare = toSnapshot(createHomeVillage(11, input, R), RANGE, SAVED_AT)
+    expect(Object.hasOwn(bare, 'story')).toBe(false)
+    expect(Object.hasOwn(parseSnapshot(JSON.stringify(bare), catalog)!, 'story')).toBe(false)
+  })
+  it('the M2c fixture has no story and derives chapter 2 from its den and well', () => {
+    const snap = parseSnapshot(JSON.stringify(fixture('v1.json')), catalog)!
+    expect(snap.story).toBeUndefined()
+    expect(ensureStory(fromSnapshot(snap, RANGE), { now: T0, season: 'spring' }).story).toEqual({
+      chapter: 2,
+      relics: ['rusty-spoon'],
+      ch2At: T0,
+      ch2Season: 'spring',
+      peak: 5,
+      firsts: { beast: false, human: false },
+      unseen: 1,
+    })
+  })
+  it('v1-story.json keeps its story', () =>
+    expect(parseSnapshot(JSON.stringify(fixture('v1-story.json')), catalog)!.story).toEqual(
+      fixture('v1-story.json').story,
+    ))
+  it.each([
+    ['chapter 5', { ...STORY, chapter: 5 }],
+    ['chapter 1.5', { ...STORY, chapter: 1.5 }],
+    ['chapter as text', { ...STORY, chapter: '2' }],
+    ['negative peak', { ...STORY, peak: -1 }],
+    ['peak null', { ...STORY, peak: null }],
+    ['unseen 1e300', { ...STORY, unseen: 1e300 }],
+    ['firsts not boolean', { ...STORY, firsts: { beast: 1, human: false } }],
+    ['negative ch2At', { ...STORY, ch2At: -5 }],
+    ['unknown season', { ...STORY, ch2Season: 'monsoon' }],
+    ['chapter 2 without ch2At', { ...STORY, chapter: 2, ch2At: undefined }],
+    ['not an object', 'x'],
+    ['ch2Season null', { ...STORY, ch2Season: null }],
+    ['ch2At null', { ...STORY, ch2At: null }],
+    ['firsts a list', { ...STORY, firsts: [true, false] }],
+    ['firsts as text', { ...STORY, firsts: 'beast' }],
+    [
+      'firsts with only an own __proto__',
+      { ...STORY, firsts: JSON.parse('{"__proto__":{"beast":true,"human":true}}') },
+    ],
+  ])('drops a broken story: %s', (_, story) =>
+    expect(parseSnapshot(withStory(story), catalog)!.story).toBeUndefined(),
+  )
+  it('drops unknown and repeated relic ids and clamps unseen', () =>
+    expect(
+      parseSnapshot(
+        withStory({ ...STORY, relics: ['coin', 'nope', 'coin', 'keys'], unseen: 9 }),
+        catalog,
+      )!.story,
+    ).toMatchObject({ relics: ['coin', 'keys'], unseen: 2 }))
+  it('an own __proto__ key in the story is left out of a clean result', () => {
+    const story = { ...JSON.parse('{"__proto__":{"chapter":4,"polluted":true}}'), ...STORY }
+    const raw = withStory(story)
+    expect(raw).toContain('"__proto__"')
+    const got = parseSnapshot(raw, catalog)!.story!
+    expect(got).toEqual(STORY)
+    expect(Object.hasOwn(got, '__proto__')).toBe(false)
+    expect(Object.getPrototypeOf(got)).toBe(Object.prototype)
+    expect((got as unknown as Record<string, unknown>).polluted).toBeUndefined()
+  })
+  it('relics that are not a list become empty', () =>
+    expect(parseSnapshot(withStory({ ...STORY, relics: 'coin' }), catalog)!.story!.relics).toEqual(
+      [],
+    ))
+  it('a full M2c village keeps every resident and still refuses invites (Review Focus 2)', () => {
+    const full = fullVillage(1, R) // tests/unit/economy/harness.ts
+    const snap = parseSnapshot(JSON.stringify(toSnapshot(full, RANGE, SAVED_AT)), catalog)!
+    const back = ensureStory(fromSnapshot(snap, RANGE), { now: T0, season: 'spring' })
+    expect(back.residents.map((r) => r.id)).toEqual(full.residents.map((r) => r.id))
+    expect(back.story).toMatchObject({ chapter: 2, relics: ['rusty-spoon'] })
+    expect(back.story!.firsts).toEqual({
+      beast: full.residents.some((r) => isBeast(r.species)),
+      human: full.residents.some((r) => r.species === 'human'),
+    })
+    expect(
+      invite(
+        { ...back, home: { ...back.home, inventory: { acorn: 0, glint: 0, heart: 999 } } },
+        input,
+        env,
+        R,
+      ),
+    ).toBe('capacity')
+  })
+})
+
+describe('following a save keeps the save as the truth (spec 9)', () => {
+  const CLOCK = { now: T0, season: 'spring' as const }
+  const mine = (): VillageState => ({
+    ...village(),
+    story: { ...STORY, relics: ['rusty-spoon'], unseen: 0 },
+  })
+  it('an in-place follow takes the saved story, not ours', () => {
+    const cur = mine()
+    const next = followSnapshot(cur, toSnapshot({ ...cur, story: STORY }, RANGE, SAVED_AT), RANGE)!
+    expect(next.residents.map((r) => r.id)).toEqual(cur.residents.map((r) => r.id)) // in place
+    expect(next.story).toEqual(STORY)
+    expect(next.story).not.toBe(STORY)
+  })
+  it('a save without a story drops ours and derives it the way a load does', () => {
+    const cur = mine()
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- drops the key
+    const { story: _, ...rest } = toSnapshot(cur, RANGE, SAVED_AT)
+    const bare = parseSnapshot(JSON.stringify(rest), catalog)!
+    const next = followSnapshot(cur, bare, RANGE)!
+    expect(Object.hasOwn(next, 'story')).toBe(false)
+    expect(ensureStory(next, CLOCK).story).toEqual(
+      ensureStory(fromSnapshot(bare, RANGE), CLOCK).story,
+    )
+  })
+  it('a follow does not carry the hush', () => {
+    const cur = { ...village(), hush: { id: 'raccoon-1', until: 99_999 } }
+    const next = followSnapshot(cur, toSnapshot(cur, RANGE, SAVED_AT), RANGE)!
+    expect(Object.hasOwn(next, 'hush')).toBe(false)
   })
 })

@@ -14,6 +14,10 @@ import type { SlotRef } from '../homestead/Slots'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
+import { isHushed } from '../story/Hush'
+import { pickRelic, relicChance } from '../story/Relics'
+import { addRelic, type StoryState } from '../story/Story'
+import type { RelicDef } from '../story/RelicData'
 import type { Resident, ResidentState } from '../resident/Resident'
 import { effectivePhase, tick, type AIContext, type Profile } from '../resident/UtilityAI'
 import { inReach, pickTarget, type Candidate } from '../social/Matchmaker'
@@ -76,6 +80,10 @@ export interface VillageState {
   duetLog: { type: DuetType; a: string; b: string; at: number }[]
   /** Read and changed only when `SimEnv.rules` is set (play mode). */
   home: Homestead
+  /** Absent in spectator, demo and test villages: they behave as before. */
+  story?: StoryState
+  /** The first beast or human just joined: the others stand still until `realMs` reaches `until`. Never saved. */
+  hush?: { id: string; until: number }
 }
 
 export interface SimEnv {
@@ -90,6 +98,8 @@ export interface SimEnv {
   /** Centre x of slot column `i` on screen; homestead acts need it. */
   slotX?: (i: number) => number
   stashX?: number
+  /** With `rules` and a `story`: the relic table the village digs in. */
+  relics?: readonly RelicDef[]
 }
 
 export type IconKind = NeedKey | 'heart' | 'anger' | 'sparkle' | 'leaf' | 'question'
@@ -104,6 +114,7 @@ export type SimEvent =
   | { kind: 'gain'; id: string; resource: Resource }
   | { kind: 'deliver'; id: string; load: 'acorn' | 'glint'; amount: number }
   | { kind: 'join'; id: string }
+  | { kind: 'relic'; id: string; relic: string }
 
 export const MAX_DUETS = 3
 export const PAIR_COOLDOWN_MS = 60_000
@@ -164,6 +175,8 @@ function cloneState(s: VillageState): VillageState {
     duetLog: [...s.duetLog],
     // Homestead updates always build new objects, so sharing the reference is safe.
     home: s.home,
+    ...(s.story ? { story: s.story } : {}),
+    ...(s.hush ? { hush: s.hush } : {}),
   }
 }
 
@@ -319,6 +332,17 @@ export function stepVillage(
   const iconEvents: SimEvent[] = []
   const homeEvents: SimEvent[] = []
   const rules = env.rules
+  // Relic rolls use their own seeded draws, never `rng`, so the walk stays as it was.
+  const findRelic = (i: number, peek: boolean): void => {
+    if (!rules || !env.relics || !s.story) return
+    const salt = Math.floor(s.simMs) * 31 + i * 2 + (peek ? 0 : 1)
+    const chance = peek ? rules.relics.onPeek : rules.relics.onForage
+    if (relicChance(s.home.seed, salt) >= chance) return
+    const relic = pickRelic(s.home.seed, s.story, env.relics)
+    if (relic === undefined) return
+    s.story = addRelic(s.story, relic)
+    homeEvents.push({ kind: 'relic', id: s.residents[i].id, relic })
+  }
   const gainOne = (id: string, resource: Resource): void => {
     s.home = { ...s.home, inventory: gain(s.home.inventory, resource, 1) }
     homeEvents.push({ kind: 'gain', id, resource })
@@ -341,6 +365,7 @@ export function stepVillage(
   s.simMs += simDt
   s.realMs += dtMs
   if (rules) s.home = regenStock(s.home, simDt, rules)
+  if (s.hush && s.realMs >= s.hush.until) delete s.hush
 
   // (2) duets
   const released = new Set<string>()
@@ -365,6 +390,12 @@ export function stepVillage(
   for (let i = 0; i < s.residents.length; i++) {
     const before = s.residents[i]
     if (before.state === 'duet' || released.has(before.id)) continue
+    if (isHushed(s, before)) {
+      // Everything stays (place, state, time left, errand); only the head turns to the newcomer.
+      const to = index.has(s.hush!.id) ? res(s.hush!.id).x : before.x
+      s.residents[i] = { ...before, facing: faceToward(before.x, to, before.facing) }
+      continue
+    }
     const m = s.minds[before.id]
     const profile = env.profileOf(before.species)
     if (HOME_ACTS.includes(before.state)) {
@@ -394,6 +425,7 @@ export function stepVillage(
       if (step.gained) {
         m.needs = relieve(m.needs, rules.relief[step.gained.act])
         homeEvents.push({ kind: 'gain', id: before.id, resource: step.gained.resource })
+        if (step.gained.act === 'peek') findRelic(i, true)
       }
       continue
     }
@@ -441,6 +473,7 @@ export function stepVillage(
       const b = res(cur.targetId)
       if (inReach(cur.x, b.x)) {
         if (
+          !s.hush &&
           s.duets.length < MAX_DUETS &&
           b.state !== 'duet' &&
           b.state !== 'sleep' &&
@@ -462,27 +495,35 @@ export function stepVillage(
   }
 
   // (4) relief for states that ended (also when they rolled into themselves), then state events
-  for (const r of s.residents) {
+  for (const [i, r] of s.residents.entries()) {
     const was = startStates.get(r.id)!
     const changed = was !== r.state
     const relief = RELIEF_ON_LEAVE[was]
     if (relief && (changed || ended.has(r.id))) {
       s.minds[r.id].needs = relieve(s.minds[r.id].needs, relief)
       if (was === 'forage' && rules && rng() < rules.forageAcornChance) gainOne(r.id, 'acorn')
+      if (was === 'forage') findRelic(i, false)
     }
     if (changed) stateEvents.push({ kind: 'state', id: r.id, state: r.state })
     if (changed && r.state === 'forage') iconEvents.push({ kind: 'icon', id: r.id, icon: 'leaf' })
   }
 
-  // (5) need icons
-  for (const r of s.residents) {
-    const m = s.minds[r.id]
-    const { fire, shown } = needIcons(m.needs, m.iconShown)
-    m.iconShown = shown
-    for (const icon of fire) iconEvents.push({ kind: 'icon', id: r.id, icon })
+  // (5) need icons. No balloons for anyone during the hush (step 1 ended an expired one);
+  // iconShown is left alone, so a need still high afterwards shows then.
+  if (!s.hush) {
+    for (const r of s.residents) {
+      const m = s.minds[r.id]
+      const { fire, shown } = needIcons(m.needs, m.iconShown)
+      m.iconShown = shown
+      for (const icon of fire) iconEvents.push({ kind: 'icon', id: r.id, icon })
+    }
   }
 
-  return { state: s, events: [...duetEvents, ...stateEvents, ...homeEvents, ...iconEvents] }
+  const events = [...duetEvents, ...stateEvents, ...homeEvents, ...iconEvents]
+  // The hush is quiet: no icon or speech balloon. A found relic stays an event (it is saved).
+  if (s.hush)
+    return { state: s, events: events.filter((e) => e.kind !== 'icon' && e.kind !== 'speak') }
+  return { state: s, events }
 }
 
 function findTarget(s: VillageState, self: Resident, rng: () => number): string | undefined {

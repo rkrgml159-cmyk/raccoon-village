@@ -43,6 +43,25 @@ describe('real data files', () => {
 })
 
 describe('validateRules rejects', () => {
+  it('relics must be there and in 0..1', () => {
+    const noRelics = eco()
+    delete noRelics.relics
+    expect(() => validateRules(noRelics, art())).toThrow('economy: relics must be an object')
+    expect(() =>
+      validateRules({ ...eco(), relics: { onBuild: 1.5, onPeek: 0, onForage: 0 } }, art()),
+    ).toThrow('economy: relics.onBuild must be in 0..1')
+  })
+  it('each relic chance must be a number: a missing or misspelt key fails', () => {
+    expect(() => validateRules({ ...eco(), relics: { onBuild: 0.1, onPeek: 0.1 } }, art())).toThrow(
+      'economy: relics.onForage must be in 0..1',
+    )
+    expect(() =>
+      validateRules({ ...eco(), relics: { onBuild: 0.1, onPeak: 0.1, onForage: 0.1 } }, art()),
+    ).toThrow('economy: relics.onPeek must be in 0..1')
+    expect(() =>
+      validateRules({ ...eco(), relics: { onBuild: '0.1', onPeek: 0.1, onForage: 0.1 } }, art()),
+    ).toThrow('economy: relics.onBuild must be in 0..1')
+  })
   it('a negative value', () => {
     const e = eco()
     e.invite.base = -1
