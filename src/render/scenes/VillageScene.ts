@@ -66,7 +66,14 @@ import { BubbleLayer } from '../ui/BubbleLayer'
 import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
 import { CarryIcons, HomesteadLayer, bufferTexture } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
-import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
+import {
+  X_FALLBACK,
+  joinerRange,
+  makeVillage,
+  walkRange,
+  withStory,
+  type RangeCtx,
+} from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
 const FADE_IN_MS = 250
@@ -942,9 +949,9 @@ export class VillageScene extends Phaser.Scene {
         // The same village, newer: follow it in place so nobody jumps back to the saved spot.
         // New residents get sprites in syncResidentSprites, buildings in HomesteadLayer.sync.
         const followed = this.rebuild.pending ? null : followSnapshot(this.sim, snap, this.visible)
-        if (followed) return this.setSim(followed)
+        if (followed) return this.setSim(withStory(this.deps, followed))
         // The state changes now, so a reward or save right after this call sees the new village.
-        this.setSim(fromSnapshot(snap, this.visible))
+        this.setSim(withStory(this.deps, fromSnapshot(snap, this.visible)))
         if (!this.rebuild.request()) return // one restart is already queued; it will build this newer village
         this.scene.restart()
       },

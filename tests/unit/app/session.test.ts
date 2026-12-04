@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { TEST_RULES as R } from '../economy/fixtures'
-import { SPECIES } from '@domain/sprites/catalog'
+import { RELICS, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { createHomeVillage, type JoinInput } from '@domain/village/Joining'
@@ -18,6 +18,7 @@ const catalog: SaveCatalog = {
   skins: Object.keys(R.skins),
   kinds: Object.keys(R.artifacts),
   variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+  relics: RELICS.map((r) => r.id),
 }
 const base = createHomeVillage(5, input, R)
 const T0 = 1_700_000_000_000

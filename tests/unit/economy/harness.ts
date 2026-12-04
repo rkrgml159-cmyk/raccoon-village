@@ -1,4 +1,4 @@
-import { BEHAVIOR_TRAITS, SPECIES } from '@domain/sprites/catalog'
+import { BEHAVIOR_TRAITS, RELICS, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { profileFor } from '@domain/resident/UtilityAI'
@@ -74,6 +74,7 @@ const catalogFor = (rules: EconomyRules): SaveCatalog => ({
   skins: Object.keys(rules.skins),
   kinds: ARTIFACT_KINDS,
   variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+  relics: RELICS.map((r) => r.id),
 })
 
 /** What closing and reopening the game does: the village goes through the save text and back. */

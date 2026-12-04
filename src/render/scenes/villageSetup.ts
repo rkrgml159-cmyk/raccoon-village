@@ -3,6 +3,9 @@ import type { EconomyRules } from '@domain/economy/Rules'
 import { SLOT_COLS, slotX, stashX } from '@domain/homestead/Slots'
 import { fromSnapshot } from '@domain/save/Snapshot'
 import { SKINS, SPECIES } from '@domain/sprites/catalog'
+import { ensureStory, type StoryClock } from '@domain/story/Story'
+import { computeDateContext } from '@domain/time/DateContext'
+import type { Clock } from '@domain/time/Clock'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { demoVillage } from '@domain/village/Demo'
@@ -56,6 +59,20 @@ export function joinerRange(ctx: RangeCtx, id: string): readonly [number, number
   return walkRange(ctx, species, 2, def.scale * body)
 }
 
+/** The time and season a story checks its chapters against. */
+export function storyClock(clock: Clock): StoryClock {
+  const now = clock.now()
+  return { now: now.getTime(), season: computeDateContext(now).season }
+}
+
+/**
+ * A village this page saves gets a story (derived once for a save from before stories); a
+ * read-only wallpaper or a spectator village is left as it is.
+ */
+export function withStory(deps: BootDeps, state: VillageState): VillageState {
+  return deps.village === 'saved' ? ensureStory(state, storyClock(deps.clock)) : state
+}
+
 /**
  * Which village this page shows (spec 3.2). `?demo=full`, a stored save and a new saved village
  * play by the economy rules; anything else is the spectator village as before, without rules.
@@ -70,7 +87,8 @@ export function makeVillage(
   if (deps.opts.demo === 'full')
     return { state: demoVillage(input.seed, input.n, input, rules, SKINS), rules }
   const snap = deps.session?.initial()
-  if (snap) return { state: fromSnapshot(snap, visible), rules }
-  if (deps.village === 'saved') return { state: createHomeVillage(input.seed, input, rules), rules }
+  if (snap) return { state: withStory(deps, fromSnapshot(snap, visible)), rules }
+  if (deps.village === 'saved')
+    return { state: withStory(deps, createHomeVillage(input.seed, input, rules)), rules }
   return { state: createVillageState(createVillage(input), input.seed) }
 }
