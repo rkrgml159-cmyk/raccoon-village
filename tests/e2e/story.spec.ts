@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import story from '../../data/dialogue/story.json' with { type: 'json' }
 import ui from '../../data/ui.json' with { type: 'json' }
 import {
+  AT,
   ROOT,
   demoSave,
   hitKeys,
@@ -148,7 +149,7 @@ test('the first beast hushes the village for 4 s, then everyone goes on', async 
       story: {
         chapter: 2,
         relics: ['rusty-spoon'],
-        ch2At: Date.now(),
+        ch2At: Date.parse(AT),
         ch2Season: 'spring',
         peak: 6,
         firsts: { beast: false, human: false },
