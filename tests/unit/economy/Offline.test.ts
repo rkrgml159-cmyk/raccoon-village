@@ -84,6 +84,14 @@ describe('applyOffline', () => {
     expect(state.realMs).toBe(s.realMs)
   })
 
+  it('time away ages the pair-heart cooldowns by the same time', () => {
+    const s = village(3, arts)
+    s.home = { ...s.home, heartAt: { 'r0|r1': 100, 'r1|r2': -50 } }
+    const { state } = applyOffline(s, 2 * H, RATES, mulberry32(1))
+    expect(state.home.heartAt).toEqual({ 'r0|r1': 100 - 2 * H, 'r1|r2': -50 - 2 * H })
+    expect(s.home.heartAt).toEqual({ 'r0|r1': 100, 'r1|r2': -50 })
+  })
+
   it('a one-minute absence refills stock only as much as one minute of play', () => {
     const s = village(3, arts)
     const { state } = applyOffline(s, 60_000, RATES, mulberry32(1))

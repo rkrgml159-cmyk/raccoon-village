@@ -15,6 +15,7 @@ import {
   type SkinSlot,
 } from '@domain/homestead/Homestead'
 import { SLOT_COLS, SLOT_LANES, slotX, type SlotRef } from '@domain/homestead/Slots'
+import { fromSnapshot, parseSnapshot, toSnapshot, type SaveCatalog } from '@domain/save/Snapshot'
 import { unlock, wear, type SkinDef } from '@domain/skins/Skins'
 import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joining'
 import { pet, stepVillage, type SimEnv, type VillageState } from '@domain/village/Simulation'
@@ -67,6 +68,21 @@ const SKIN_SLOT: Record<string, SkinSlot> = {
 const SKIN_DEFS = Object.fromEntries(
   Object.entries(SKIN_SLOT).map(([id, slot]) => [id, { id, slot } as SkinDef]),
 )
+
+const catalogFor = (rules: EconomyRules): SaveCatalog => ({
+  species: Object.keys(SPECIES),
+  skins: Object.keys(rules.skins),
+  kinds: ARTIFACT_KINDS,
+  variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+})
+
+/** What closing and reopening the game does: the village goes through the save text and back. */
+function reopen(state: VillageState, rules: EconomyRules): VillageState {
+  const text = JSON.stringify(toSnapshot(state, RANGE, 0))
+  const snap = parseSnapshot(text, catalogFor(rules))
+  if (!snap) throw new Error('the reference player saved a village it cannot read back')
+  return fromSnapshot(snap, RANGE)
+}
 
 const count = (home: Homestead, kind: ArtifactKind): number =>
   home.artifacts.filter((a) => a.kind === kind).length
@@ -198,7 +214,8 @@ function logOf(day: number, s: VillageState, rules: EconomyRules): DayLog {
 
 /**
  * The reference player of spec 4.3: day 1 one 20-minute visit, then two 10-minute visits a day,
- * eight hours of time away (`applyOffline`) before every visit after the first. One log per day,
+ * eight hours of time away before every visit after the first: the game is saved and reopened
+ * (`reopen`), then `applyOffline` pays the time away. One log per day,
  * taken at the end of its last visit. `heartWaits` lists the join numbers whose invite was refused
  * `'short'` at least once.
  */
@@ -218,7 +235,7 @@ export function runPlayer(
     const visits = day === 1 ? [20 * MIN] : [10 * MIN, 10 * MIN]
     for (const length of visits) {
       if (now > 0) {
-        s = applyOffline(s, GAP_MS, rules, rng).state
+        s = applyOffline(reopen(s, rules), GAP_MS, rules, rng).state
         now += GAP_MS
       }
       for (let t = 0; t < length; t += DT) {

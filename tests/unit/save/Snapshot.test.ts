@@ -6,7 +6,10 @@ import { BEHAVIOR_TRAITS, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { profileFor } from '@domain/resident/UtilityAI'
+import { applyOffline } from '@domain/economy/Offline'
 import { build } from '@domain/homestead/Homestead'
+import { mulberry32 } from '@domain/rng'
+import { duetHeart } from '@domain/village/Homesteading'
 import { slotX } from '@domain/homestead/Slots'
 import { pairKey } from '@domain/social/Relations'
 import type { SimEnv, VillageState } from '@domain/village/Simulation'
@@ -207,7 +210,7 @@ describe('round trip', () => {
     expect(after.home.pettedAt).toEqual(before.home.pettedAt)
     expect(after.home.seed).toBe(before.home.seed)
     expect(after.home.joins).toBe(before.home.joins)
-    expect(after.home.heartAt).toEqual({})
+    expect(after.home.heartAt).toEqual(before.home.heartAt)
 
     const [a, b, c] = before.residents.map((r) => r.id)
     expect(after.relations.snapshot()).toEqual(before.relations.snapshot())
@@ -489,5 +492,77 @@ describe('fixtures/v1.json', () => {
     const state = fromSnapshot(snap!, RANGE)
     expect(state.residents).toHaveLength(3)
     expect(state.home.artifacts).toHaveLength(4)
+  })
+})
+
+describe('the pair-heart cooldown survives a reload', () => {
+  const HOUR = 3_600_000
+  const RULES = { ...R, heart: { ...R.heart, pairEveryMs: 72 * HOUR } }
+  const reopen = (s: VillageState, awayMs: number): VillageState => {
+    const parsed = parseSnapshot(rawOf(s), catalog)!
+    return applyOffline(fromSnapshot(parsed, RANGE), awayMs, RULES, mulberry32(1)).state
+  }
+  const key = (s: VillageState): string => pairKey(s.residents[0].id, s.residents[1].id)
+  const heartedTenHoursAgo = (): VillageState => {
+    const s = village()
+    s.home = {
+      ...s.home,
+      heartAt: { [pairKey(s.residents[0].id, s.residents[1].id)]: s.simMs - 10 * HOUR },
+    }
+    return s
+  }
+
+  it('saves the age of the last pair heart, not a sim timestamp', () => {
+    const s = heartedTenHoursAgo()
+    expect(snapOf(s).heartAge).toEqual([[key(s), 10 * HOUR]])
+  })
+
+  it('a pair inside the cooldown earns no heart right after a reload', () => {
+    const s = reopen(heartedTenHoursAgo(), 0)
+    expect(duetHeart(s.home, key(s), s.simMs, RULES)).toBeUndefined()
+  })
+
+  it('time away counts: 10 h + 20 h away leaves 42 h, 10 h + 63 h away has none left', () => {
+    const s = reopen(heartedTenHoursAgo(), 20 * HOUR)
+    expect(RULES.heart.pairEveryMs - (s.simMs - s.home.heartAt[key(s)])).toBe(42 * HOUR)
+    expect(duetHeart(s.home, key(s), s.simMs, RULES)).toBeUndefined()
+    const late = reopen(heartedTenHoursAgo(), 63 * HOUR)
+    expect(duetHeart(late.home, key(late), late.simMs, RULES)?.inventory.heart).toBe(
+      late.home.inventory.heart + 1,
+    )
+  })
+
+  it('a save without the field loads with empty cooldowns, as before', () => {
+    const o = JSON.parse(rawOf(heartedTenHoursAgo())) as Record<string, unknown>
+    delete o.heartAge
+    expect(fromSnapshot(parse(o)!, RANGE).home.heartAt).toEqual({})
+  })
+
+  it('drops hostile entries and never throws', () => {
+    const s = heartedTenHoursAgo()
+    const good = [key(s), 5]
+    const bad: unknown[] = [
+      [key(s), -1],
+      [key(s), 'x'],
+      [key(s), null],
+      ['a|b', 1],
+      ['__proto__', 1],
+      [`${s.residents[1].id}|${s.residents[0].id}`, 1],
+      [`${s.residents[0].id}|${s.residents[0].id}`, 1],
+      [`${s.residents[0].id}|ghost`, 1],
+      [1, 1],
+      'junk',
+      [key(s)],
+      null,
+    ]
+    expect(edited((o) => (o.heartAge = [...bad, good]))?.heartAge).toEqual([[key(s), 5]])
+    for (const v of [null, 7, 'x', {}, true])
+      expect(edited((o) => (o.heartAge = v))?.heartAge).toEqual([])
+  })
+
+  it('keeps at most 780 entries', () => {
+    const s = heartedTenHoursAgo()
+    const many = Array.from({ length: 2000 }, () => [key(s), 1])
+    expect(edited((o) => (o.heartAge = many))?.heartAge.length).toBeLessThanOrEqual(780)
   })
 })

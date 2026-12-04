@@ -47,7 +47,15 @@ export interface VillageSnapshot {
   /** pairKey, value */
   relations: [string, number][]
   met: string[]
+  /**
+   * pairKey, sim ms since that pair last earned a duet heart. Sim time carries over a reload
+   * (`simMs`), so the age is enough; time away is added on load by `applyOffline`.
+   */
+  heartAge: [string, number][]
 }
+
+/** Pairs kept in `heartAge`: every pair of the most residents a save keeps. */
+const MAX_HEART_AGES = 780 // 40 residents, every pair; the game never has more than a dozen
 
 /** The ids this build knows; anything else in a save is dropped. */
 export interface SaveCatalog {
@@ -121,6 +129,7 @@ export function toSnapshot(
     }),
     relations: Object.entries(state.relations.snapshot()),
     met: [...state.met],
+    heartAge: Object.entries(home.heartAt).map(([key, at]) => [key, Math.max(0, state.simMs - at)]),
   }
 }
 
@@ -174,7 +183,7 @@ export function fromSnapshot(
       unlockedSkins: [...snap.unlockedSkins],
       skins,
       pettedAt,
-      heartAt: {},
+      heartAt: Object.fromEntries(snap.heartAge.map(([key, age]) => [key, snap.simMs - age])),
     },
   }
 }
@@ -374,6 +383,18 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
     related.add(key)
     relations.push([key, Math.min(1, Math.max(-1, value))])
   }
+  const heartAge: [string, number][] = []
+  const rawAges = own(obj, 'heartAge')
+  const aged = new Set<string>()
+  if (Array.isArray(rawAges))
+    for (const entry of rawAges as unknown[]) {
+      if (heartAge.length >= MAX_HEART_AGES) break
+      if (!Array.isArray(entry) || entry.length !== 2) continue
+      const [key, age] = entry as [unknown, unknown]
+      if (!livePair(key, ids) || !isNum(age) || age < 0 || aged.has(key)) continue
+      aged.add(key)
+      heartAge.push([key, age])
+    }
   const met = (rawMet as unknown[]).filter((k): k is string => livePair(k, ids))
 
   return {
@@ -388,5 +409,6 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
     residents,
     relations,
     met: [...new Set(met)],
+    heartAge,
   }
 }

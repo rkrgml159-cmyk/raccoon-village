@@ -25,7 +25,7 @@
   "relief": { "gather": { "hunger": 0.3 }, "peek": { "bored": 0.2 } },
   "actMs": [6000, 10000],
   "errandMs": 20000,
-  "heart": { "pairEveryMs": 259200000, "petEveryMs": 72000000 },
+  "heart": { "pairEveryMs": 604800000, "petEveryMs": 72000000 },
   "benchSit": 1.5,
   "offline": {
     "capMs": 28800000,
@@ -35,7 +35,7 @@
     "acornPerResidentHour": 3,
     "glintPerWellHour": 1.1,
     "glintPerResidentHour": 1,
-    "heartPerResidentHour": 0.012
+    "heartPerResidentHour": 0.005
   },
   "stashLevels": [10, 30],
   "carry": { "max": 5, "ms": 12000 }
