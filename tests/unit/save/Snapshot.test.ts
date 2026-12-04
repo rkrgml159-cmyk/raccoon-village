@@ -14,6 +14,9 @@ import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joini
 import {
   MAX_RAW,
   MAX_SAVED_RESIDENTS,
+  MAX_SCALE,
+  MAX_STOCK,
+  MIN_SCALE,
   SAVE_VERSION,
   fromSnapshot,
   migrate,
@@ -394,6 +397,19 @@ describe('parseSnapshot: keeps the rest', () => {
       { kind: 'tree', lane: 2, i: 2, stock: 2.5, spent: 3 },
       { kind: 'bench', lane: 2, i: 3, spent: 8 },
     ])
+  })
+
+  it('clamps resident scale and building stock instead of rejecting', () => {
+    const snap = edited((o) => {
+      o.residents[0].scale = 1e300
+      o.residents[1].scale = 0.001
+      o.artifacts = [{ kind: 'tree', lane: 2, i: 0, spent: 3, stock: 1e9 }]
+    })!
+    expect(snap.residents[0].scale).toBe(MAX_SCALE)
+    expect(snap.residents[1].scale).toBe(MIN_SCALE)
+    expect(snap.artifacts[0].stock).toBe(MAX_STOCK)
+    expect(MAX_SCALE).toBe(4)
+    expect(MIN_SCALE).toBe(0.25)
   })
 
   it('drops relations and met that are bad, repeated or point at nobody', () => {

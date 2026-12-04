@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseQuery, villageKind } from '@app/query'
+import { parseQuery, villageKind, withTestHook } from '@app/query'
 
 describe('parseQuery', () => {
   it('parses all params', () =>
@@ -76,9 +76,22 @@ describe('parseQuery', () => {
 })
 
 describe('spectate', () => {
-  it('is false for time and view settings only', () => {
-    expect(parseQuery('?at=2026-04-10T12:00&speed=60&debug=1&still=1').spectate).toBe(false)
+  it('is false for no parameters, debug, speed 1 and a bad at', () => {
     expect(parseQuery('').spectate).toBe(false)
+    expect(parseQuery('?debug=1').spectate).toBe(false)
+    expect(parseQuery('?speed=1').spectate).toBe(false)
+    expect(parseQuery('?at=garbage&still=0').spectate).toBe(false)
+  })
+  it.each(['?at=2026-01-15T22:00', '?speed=60', '?speed=3600', '?still=1'])(
+    'clock or frame link %s is true (it must not touch the save)',
+    (q) => expect(parseQuery(q).spectate).toBe(true),
+  )
+  it('withTestHook sets at/speed on a saved village only', () => {
+    const hook = { at: '2026-04-10T12:00', speed: 60 }
+    expect(withTestHook(parseQuery(''), hook)).toMatchObject({ at: hook.at, speed: 60 })
+    expect(withTestHook(parseQuery(''), { at: 'garbage', speed: -1 })).toEqual(parseQuery(''))
+    expect(withTestHook(parseQuery(''), undefined)).toEqual(parseQuery(''))
+    expect(withTestHook(parseQuery('?seed=1'), hook)).toEqual(parseQuery('?seed=1'))
   })
   it.each(['?n=3', '?seed=1', '?species=all', '?sheet=fox', '?duet=greet', '?demo=full'])(
     '%s is true',

@@ -12,6 +12,8 @@ import type { VillageKind } from './query'
 
 declare global {
   interface Window {
+    /** Test-only clock values for a saved village (set with addInitScript; the address cannot). */
+    __rvTest?: { at?: string; speed?: number }
     /** Read-only probe for e2e/screenshot tooling. */
     __rv?: {
       ready: boolean

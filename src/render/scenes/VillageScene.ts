@@ -81,7 +81,7 @@ const SHEET_SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'
 /** Grid sheets: whole-pixel scale, cells as big as the largest picture. */
 const isGridSheet = (sheet?: string): boolean => sheet === SKIN_SHEET || sheet === ARTIFACT_SHEET
 const isSheet = (sheet?: string): boolean =>
-  sheet !== undefined && (isGridSheet(sheet) || SPECIES[sheet] !== undefined)
+  sheet !== undefined && (isGridSheet(sheet) || Object.hasOwn(SPECIES, sheet))
 /** Above the forest's front layer (1,000,000), which would hide the lower cells. */
 const SHEET_DEPTH = 1_500_000
 const DEBUG_DEPTH = 10000

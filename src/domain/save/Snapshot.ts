@@ -63,6 +63,11 @@ const NEED_KEYS: readonly (keyof Needs)[] = ['hunger', 'sleepy', 'bored', 'lonel
 const RESOURCES: readonly (keyof Inventory)[] = ['acorn', 'glint', 'heart']
 const FORBIDDEN_IDS: readonly string[] = ['__proto__', 'constructor', 'prototype']
 const MAX_DEN_STAGE = 3
+/** A saved resident's size is kept inside these bounds (a save is user-editable storage). */
+export const MIN_SCALE = 0.25
+export const MAX_SCALE = 4
+/** Largest saved building stock. SaveCatalog carries no economy rules, so this is a flat ceiling. */
+export const MAX_STOCK = 99
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
@@ -251,7 +256,7 @@ function parseResident(
     id,
     species: kind,
     variant,
-    scale,
+    scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale)),
     lane,
     u: clamp01(u),
     traits: [t0, t1],
@@ -280,7 +285,7 @@ function parseArtifact(
     if (!isCount(stage) || stage < 1 || stage > MAX_DEN_STAGE) return null
     out.stage = stage
   }
-  if (stock !== undefined) out.stock = stock
+  if (stock !== undefined) out.stock = Math.min(MAX_STOCK, stock)
   return out
 }
 

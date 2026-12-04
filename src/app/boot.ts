@@ -9,7 +9,7 @@ import { ECONOMY, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { ARTIFACT_KINDS, type EconomyRules } from '@domain/economy/Rules'
 import { parseSnapshot, type SaveCatalog } from '@domain/save/Snapshot'
-import { parseQuery, villageKind, type BootOptions, type VillageKind } from './query'
+import { parseQuery, villageKind, withTestHook, type BootOptions, type VillageKind } from './query'
 import { Session } from './session'
 import { createStore } from './store'
 
@@ -28,7 +28,7 @@ export interface BootDeps {
 const WIND_GAIN = 0.12
 
 export function makeDeps(mode: Mode, search = location.search): BootDeps {
-  const parsed = parseQuery(search)
+  const parsed = withTestHook(parseQuery(search), window.__rvTest)
   const seed = parsed.seed ?? Math.floor(Math.random() * 1e9)
   const opts: BootOptions = { ...parsed, seed }
   let clock: Clock = parsed.at ? new FixedClock(parsed.at) : new RealClock()
