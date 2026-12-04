@@ -1,5 +1,5 @@
 {
-  "start": { "acorn": 25, "glint": 0, "heart": 0 },
+  "start": { "acorn": 25, "glint": 0, "heart": 2 },
   "artifacts": {
     "den": { "cost": [5, 5, 100, 150], "upgrade": [230, 280] },
     "tree": { "cost": [3, 10, 20], "stock": { "gives": "acorn", "everyMs": 600000, "max": 3 } },
@@ -25,7 +25,7 @@
   "relief": { "gather": { "hunger": 0.3 }, "peek": { "bored": 0.2 } },
   "actMs": [6000, 10000],
   "errandMs": 20000,
-  "heart": { "pairEveryMs": 300000, "petEveryMs": 180000 },
+  "heart": { "pairEveryMs": 259200000, "petEveryMs": 72000000 },
   "benchSit": 1.5,
   "offline": {
     "capMs": 28800000,
@@ -35,7 +35,7 @@
     "acornPerResidentHour": 3,
     "glintPerWellHour": 1.1,
     "glintPerResidentHour": 1,
-    "heartPerResidentHour": 8
+    "heartPerResidentHour": 0.012
   },
   "stashLevels": [10, 30],
   "carry": { "max": 5, "ms": 12000 }

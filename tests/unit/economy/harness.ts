@@ -143,12 +143,21 @@ function buyOne(state: VillageState, rules: EconomyRules): Homestead | undefined
 }
 
 /** Pets everyone it can, invites while it can, buys until nothing is left, unlocks and wears skins. */
-function act(state: VillageState, nowMs: number, rules: EconomyRules): VillageState {
+function act(
+  state: VillageState,
+  nowMs: number,
+  rules: EconomyRules,
+  heartWaits: Set<number>,
+): VillageState {
   let s = state
   for (const r of s.residents) s = pet(s, r.id, nowMs, rules).state
   for (;;) {
     const joined = invite(s, JOIN, envFor(rules), rules)
-    if (typeof joined === 'string') break
+    if (typeof joined === 'string') {
+      // The next join number had to wait on hearts (a full house is not a wait).
+      if (joined === 'short') heartWaits.add(s.home.joins + 1)
+      break
+    }
     s = joined.state
   }
   for (let h = buyOne(s, rules); h; h = buyOne(s, rules)) s = { ...s, home: h }
@@ -190,18 +199,20 @@ function logOf(day: number, s: VillageState, rules: EconomyRules): DayLog {
 /**
  * The reference player of spec 4.3: day 1 one 20-minute visit, then two 10-minute visits a day,
  * eight hours of time away (`applyOffline`) before every visit after the first. One log per day,
- * taken at the end of its last visit.
+ * taken at the end of its last visit. `heartWaits` lists the join numbers whose invite was refused
+ * `'short'` at least once.
  */
 export function runPlayer(
   seed: number,
   days: number,
   rules: EconomyRules,
-): { days: DayLog[]; at10min: DayLog } {
+): { days: DayLog[]; at10min: DayLog; heartWaits: number[] } {
   const env = envFor(rules)
   const rng = mulberry32(seed)
   let s = createHomeVillage(seed, JOIN, rules)
   let now = 0
   let at10min: DayLog | undefined
+  const heartWaits = new Set<number>()
   const logs: DayLog[] = []
   for (let day = 1; day <= days; day++) {
     const visits = day === 1 ? [20 * MIN] : [10 * MIN, 10 * MIN]
@@ -211,16 +222,20 @@ export function runPlayer(
         now += GAP_MS
       }
       for (let t = 0; t < length; t += DT) {
-        if (t % ACT_EVERY_MS === 0) s = act(s, now, rules)
+        if (t % ACT_EVERY_MS === 0) s = act(s, now, rules, heartWaits)
         s = stepVillage(s, DT, env, rng).state
         now += DT
         if (day === 1 && t + DT === 10 * MIN) at10min = logOf(1, s, rules)
       }
-      s = act(s, now, rules)
+      s = act(s, now, rules, heartWaits)
     }
     logs.push(logOf(day, s, rules))
   }
-  return { days: logs, at10min: at10min ?? logOf(1, s, rules) }
+  return {
+    days: logs,
+    at10min: at10min ?? logOf(1, s, rules),
+    heartWaits: [...heartWaits].sort((a, b) => a - b),
+  }
 }
 
 /** Average gain per hour of `state` left on for `hours`: no petting, no buying. */

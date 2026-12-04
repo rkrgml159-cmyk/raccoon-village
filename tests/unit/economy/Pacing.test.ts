@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECONOMY } from '@domain/sprites/catalog'
 import { offlineReward } from '@domain/economy/Offline'
+import { inviteCost } from '@domain/economy/Rules'
 import { bareHour, fullVillage, hourlyOnline, runPlayer } from './harness'
 
 const SEEDS = [1, 2, 3, 4, 5]
@@ -51,11 +52,24 @@ describe.each(SEEDS)('reference player, seed %i (spec 4.3)', (seed) => {
   )
 
   it(
-    'complete for the first time on day 11-17',
+    'complete for the first time on day 13-15',
     () => {
       const first = run().days.find((d) => d.complete)?.day
-      expect(first).toBeGreaterThanOrEqual(11)
-      expect(first).toBeLessThanOrEqual(17)
+      expect(first).toBeGreaterThanOrEqual(13)
+      expect(first).toBeLessThanOrEqual(15)
+    },
+    SLOW,
+  )
+
+  it(
+    'hearts stay scarce: at most three full house-fills on day 14, and invites wait on them',
+    () => {
+      const { days, heartWaits } = run()
+      const invites = Array.from({ length: ECONOMY.capacityMax - 1 }, (_, n) =>
+        inviteCost(ECONOMY, n),
+      )
+      expect(days[13].inventory.heart).toBeLessThanOrEqual(3 * invites.reduce((a, b) => a + b, 0))
+      expect(heartWaits.length).toBeGreaterThanOrEqual(3)
     },
     SLOW,
   )
@@ -72,7 +86,7 @@ describe('time away vs left on (spec 4.3: 50-100%)', () => {
   it.each(SEEDS)(
     'seed %i: offline / online per resource in 0.5-1.0',
     (seed) => {
-      const hours = 2
+      const hours = ECONOMY.heart.pairEveryMs / 3_600_000
       const village = fullVillage(seed, ECONOMY)
       const away = offlineReward(village.home, village.residents.length, hours * 3_600_000, ECONOMY)
       const on = hourlyOnline(village, hours, ECONOMY, seed)
