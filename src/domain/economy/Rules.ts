@@ -72,8 +72,9 @@ export function validateRules(economy: unknown, artifacts: unknown): EconomyRule
   const { artifacts: perKind, ...rest } = economy
   checkNumbers(rest, 'rules')
   if (!isObj(rest.relics)) return bad('relics must be an object')
-  for (const [k, v] of Object.entries(rest.relics)) {
-    if ((v as number) > 1) bad(`relics.${k} must be in 0..1`)
+  for (const k of ['onBuild', 'onPeek', 'onForage']) {
+    const v = rest.relics[k]
+    if (typeof v !== 'number' || !(v >= 0 && v <= 1)) bad(`relics.${k} must be in 0..1`)
   }
   if (!isObj(perKind)) return bad('artifacts must be an object')
   const merged: Record<string, unknown> = {}

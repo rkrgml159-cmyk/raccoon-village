@@ -15,7 +15,7 @@ const valid = () => [
   def('translator', 'fixed', 0),
   ...Array.from({ length: 14 }, (_, i) => def(`thing-${String.fromCharCode(97 + i)}`, 'dig', 1)),
 ]
-const HANGUL = '가'
+const HANGUL = '\uac00'
 
 describe('relic data (real files)', () => {
   it('17 relics: the 3 fixed first and in order, 14 dig weighing 28', () => {

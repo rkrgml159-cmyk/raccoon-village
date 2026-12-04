@@ -508,17 +508,22 @@ export function stepVillage(
     if (changed && r.state === 'forage') iconEvents.push({ kind: 'icon', id: r.id, icon: 'leaf' })
   }
 
-  // (5) need icons
-  for (const r of s.residents) {
-    // No balloons during the hush; a need still high afterwards shows then.
-    if (isHushed(s, r)) continue
-    const m = s.minds[r.id]
-    const { fire, shown } = needIcons(m.needs, m.iconShown)
-    m.iconShown = shown
-    for (const icon of fire) iconEvents.push({ kind: 'icon', id: r.id, icon })
+  // (5) need icons. No balloons for anyone during the hush (step 1 ended an expired one);
+  // iconShown is left alone, so a need still high afterwards shows then.
+  if (!s.hush) {
+    for (const r of s.residents) {
+      const m = s.minds[r.id]
+      const { fire, shown } = needIcons(m.needs, m.iconShown)
+      m.iconShown = shown
+      for (const icon of fire) iconEvents.push({ kind: 'icon', id: r.id, icon })
+    }
   }
 
-  return { state: s, events: [...duetEvents, ...stateEvents, ...homeEvents, ...iconEvents] }
+  const events = [...duetEvents, ...stateEvents, ...homeEvents, ...iconEvents]
+  // The hush is quiet: no icon or speech balloon. A found relic stays an event (it is saved).
+  if (s.hush)
+    return { state: s, events: events.filter((e) => e.kind !== 'icon' && e.kind !== 'speak') }
+  return { state: s, events }
 }
 
 function findTarget(s: VillageState, self: Resident, rng: () => number): string | undefined {

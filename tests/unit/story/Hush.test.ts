@@ -153,4 +153,59 @@ describe('the hush in stepVillage', () => {
     expect('hush' in last.state).toBe(false)
     expect(iconsOf(last.events)).toEqual([{ kind: 'icon', id: 'raccoon-1', icon: 'hunger' }])
   })
+  it('the newcomer raises no need balloon during the hush; it does once the hush ends', () => {
+    const h0 = welcome(scene(), JOINER).state
+    const m = h0.minds[JOINER]
+    const h: VillageState = {
+      ...h0,
+      minds: { ...h0.minds, [JOINER]: { ...m, needs: { ...m.needs, hunger: 0.95 } } },
+    }
+    const iconsOf = (events: { kind: string; id?: string }[]) =>
+      events.filter((e) => e.kind === 'icon' && e.id === JOINER)
+    let s = h
+    for (let k = 0; k < 3; k++) {
+      const r = stepVillage(s, 1000, ENV, mulberry32(1))
+      expect(iconsOf(r.events)).toEqual([])
+      s = r.state
+    }
+    const last = stepVillage(s, 1000, ENV, mulberry32(1))
+    expect('hush' in last.state).toBe(false)
+    expect(iconsOf(last.events)).toEqual([{ kind: 'icon', id: JOINER, icon: 'hunger' }])
+  })
+
+  /** The scene's duet made a makeUp of 3.5 s: it speaks at 2.5 s and ends with hearts at 3.5 s. */
+  const withMakeUp = (s: VillageState): VillageState => ({
+    ...s,
+    duets: [
+      {
+        ...startDuet('duet-0', 'makeUp', 'raccoon-3', 'raccoon-4', mulberry32(1)),
+        durationMs: 3500,
+      },
+    ],
+  })
+  // Five 700 ms steps: the duet ends at 3.5 s, the hush (until 4.5 s) is still on.
+  const run = (s: VillageState) => {
+    const events: { kind: string }[] = []
+    for (let k = 0; k < 5; k++) {
+      const r = stepVillage(s, 700, ENV, mulberry32(1))
+      events.push(...r.events)
+      s = r.state
+    }
+    return events
+  }
+  it('a duet that ends inside the hush raises no heart, anger or speech balloon', () => {
+    const events = run(withMakeUp(welcome(scene(), JOINER).state))
+    expect(events.some((e) => e.kind === 'duetEnd')).toBe(true)
+    expect(events.filter((e) => e.kind === 'icon' || e.kind === 'speak')).toEqual([])
+  })
+  it('without a hush the same duet speaks and ends with hearts', () => {
+    const events = run(withMakeUp(scene()))
+    expect(events.filter((e) => e.kind === 'speak')).toHaveLength(1)
+    expect(events.filter((e) => e.kind === 'icon')).toEqual(
+      expect.arrayContaining([
+        { kind: 'icon', id: 'raccoon-3', icon: 'heart' },
+        { kind: 'icon', id: 'raccoon-4', icon: 'heart' },
+      ]),
+    )
+  })
 })

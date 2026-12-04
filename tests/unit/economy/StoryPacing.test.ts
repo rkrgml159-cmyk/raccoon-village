@@ -32,6 +32,7 @@ describe.each(SEEDS)('a new village with its story, seed %i (M3a 7)', (seed) => 
     'ten relics between day 7 and day 21',
     () => {
       const d = firstDay(run().days, (x) => x.relics >= 10)!
+      // Seed 5 sits on this day-7 floor: a change to stepVillage's rng order can fail it for a reason unrelated to pacing.
       expect(d).toBeGreaterThanOrEqual(7)
       expect(d).toBeLessThanOrEqual(21)
     },

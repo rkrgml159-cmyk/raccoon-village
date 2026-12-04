@@ -809,6 +809,14 @@ describe('story in the save', () => {
     ['unknown season', { ...STORY, ch2Season: 'monsoon' }],
     ['chapter 2 without ch2At', { ...STORY, chapter: 2, ch2At: undefined }],
     ['not an object', 'x'],
+    ['ch2Season null', { ...STORY, ch2Season: null }],
+    ['ch2At null', { ...STORY, ch2At: null }],
+    ['firsts a list', { ...STORY, firsts: [true, false] }],
+    ['firsts as text', { ...STORY, firsts: 'beast' }],
+    [
+      'firsts with only an own __proto__',
+      { ...STORY, firsts: JSON.parse('{"__proto__":{"beast":true,"human":true}}') },
+    ],
   ])('drops a broken story: %s', (_, story) =>
     expect(parseSnapshot(withStory(story), catalog)!.story).toBeUndefined(),
   )
@@ -819,6 +827,16 @@ describe('story in the save', () => {
         catalog,
       )!.story,
     ).toMatchObject({ relics: ['coin', 'keys'], unseen: 2 }))
+  it('an own __proto__ key in the story is left out of a clean result', () => {
+    const story = { ...JSON.parse('{"__proto__":{"chapter":4,"polluted":true}}'), ...STORY }
+    const raw = withStory(story)
+    expect(raw).toContain('"__proto__"')
+    const got = parseSnapshot(raw, catalog)!.story!
+    expect(got).toEqual(STORY)
+    expect(Object.hasOwn(got, '__proto__')).toBe(false)
+    expect(Object.getPrototypeOf(got)).toBe(Object.prototype)
+    expect((got as unknown as Record<string, unknown>).polluted).toBeUndefined()
+  })
   it('relics that are not a list become empty', () =>
     expect(parseSnapshot(withStory({ ...STORY, relics: 'coin' }), catalog)!.story!.relics).toEqual(
       [],

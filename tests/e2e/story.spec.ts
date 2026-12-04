@@ -27,7 +27,8 @@ test('a first den: chapter 1, its name for 4 s, the spoon, a sparkle, kept after
   await tapSlot(page, 'slot:1:2') // the slot mark takes the tap even with the raccoon on it
   await tap(page, 'item:den')
   await page.waitForFunction(() => window.__rv!.story?.chapter === 1)
-  expect(await page.evaluate(() => window.__rv!.story!.relics)).toEqual(['rusty-spoon'])
+  // The same build may also dig a relic (its roll comes first), so the spoon is not always alone.
+  expect(await page.evaluate(() => window.__rv!.story!.relics)).toContain('rusty-spoon')
   await page.waitForFunction((name) => window.__rv!.caption === name, story.chapters[1], {
     timeout: 2000,
   })
@@ -39,17 +40,15 @@ test('a first den: chapter 1, its name for 4 s, the spoon, a sparkle, kept after
   await page.waitForFunction(() => window.__rv!.caption === undefined, undefined, {
     timeout: 6000,
   })
-  expect(JSON.parse((await stored(page))!).story).toMatchObject({
-    chapter: 1,
-    relics: ['rusty-spoon'],
-  })
+  const saved = JSON.parse((await stored(page))!).story
+  expect(saved.chapter).toBe(1)
+  expect(saved.relics).toContain('rusty-spoon')
   await page.reload()
   await page.waitForFunction(() => window.__rv?.ready)
-  expect(await page.evaluate(() => window.__rv!.story)).toEqual({
-    chapter: 1,
-    relics: ['rusty-spoon'],
-    unseen: 1,
-  })
+  const back = (await page.evaluate(() => window.__rv!.story))!
+  expect(back.chapter).toBe(1)
+  expect(back.relics).toContain('rusty-spoon')
+  expect(back.unseen).toBeGreaterThanOrEqual(1)
 })
 
 test('spectator village: no story, no caption', async ({ page }) => {
@@ -167,12 +166,23 @@ test('the first beast hushes the village for 4 s, then everyone goes on', async 
   const id = await page.evaluate(() => window.__rv!.residents.at(-1)!.id)
   expect(id).toMatch(/-j3$/)
   expect(id.startsWith('raccoon-')).toBe(false)
-  await expect.poll(() => page.evaluate(() => window.__rv!.hush)).toBe(id)
-  const x0 = await page.evaluate(() => window.__rv!.residents[0].x)
+  await page.waitForFunction((j) => window.__rv!.hush === j, id)
+  // Everyone awake and out of a duet when the hush starts stands still (sleepers and duets go on).
+  const before = await page.evaluate(
+    (j) =>
+      window
+        .__rv!.residents.filter(
+          (r) => r.id !== j && r.state !== 'sleep' && r.state !== 'duet' && !r.hidden,
+        )
+        .map((r) => ({ id: r.id, x: r.x })),
+    id,
+  )
+  expect(before.length).toBeGreaterThan(0)
   await page.waitForTimeout(1000)
-  expect(await page.evaluate(() => window.__rv!.residents[0].x)).toBe(x0)
-  // The hush runs on the behaviour clock: a slow headless desktop frame rate stretches 4 s to ~7 s.
-  await page.waitForFunction(() => window.__rv!.hush === undefined, undefined, { timeout: 10_000 })
+  const xs = await page.evaluate(() => window.__rv!.residents.map((r) => ({ id: r.id, x: r.x })))
+  for (const r of before) expect(xs.find((o) => o.id === r.id)?.x, r.id).toBe(r.x)
+  // The hush runs on the behaviour clock; an unfocused headless window stretches 4 s to ~7 s.
+  await page.waitForFunction(() => window.__rv!.hush === undefined, undefined, { timeout: 30_000 })
 })
 
 test('spectator parameters: no book button even in a demo village', async ({ page }) => {

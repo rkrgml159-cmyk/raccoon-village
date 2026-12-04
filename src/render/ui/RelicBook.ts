@@ -9,8 +9,10 @@ import { FONT } from './BubbleLayer'
 const DIM = 0x000000
 const DIM_ALPHA = 0.5
 const PANEL = 0x1e1a17
-const PANEL_ALPHA = 0.92
+const PANEL_ALPHA = 1
 const LIGHT = 0xf4efe4
+/** Behind a found relic, so its dark outline (the panel's own colour) shows. A fur tone. */
+const FOUND = 0xe6dccb
 const TEXT_COLOR = '#f4efe6'
 const EMPTY_ALPHA = 0.3
 const RADIUS = 6
@@ -78,12 +80,14 @@ export class RelicBook {
       g.fillStyle(LIGHT, EMPTY_ALPHA).fillRoundedRect(b.x, b.y, b.w, b.h, RADIUS)
       return
     }
+    g.fillStyle(FOUND, 1).fillRoundedRect(b.x, b.y, b.w, b.h, RADIUS)
     const def = this.icons[`relic-${id}`]
     const key = bufferTexture(this.scene, `icon:${def.id}`, () => composeIcon(def))
     const scale = Math.max(1, Math.floor(Math.min(b.w / def.size[0], b.h / def.size[1])))
     this.root.add(this.scene.add.image(b.x + b.w / 2, b.y + b.h / 2, key).setScale(scale))
+    // The pick ring sits just outside the light backing, on the dark panel (the gap is 8 px).
     if (id === pick) {
-      g.lineStyle(2, LIGHT, 1).strokeRoundedRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2, RADIUS)
+      g.lineStyle(2, LIGHT, 1).strokeRoundedRect(b.x - 3, b.y - 3, b.w + 6, b.h + 6, RADIUS)
     }
   }
 

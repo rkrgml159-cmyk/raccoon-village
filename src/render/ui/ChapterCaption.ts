@@ -1,5 +1,5 @@
 import Phaser from 'phaser'
-import { CAPTION_Y, captionAlpha } from '@domain/story/Caption'
+import { CAPTION_Y, captionAlpha, captionShowing } from '@domain/story/Caption'
 import { FONT } from './BubbleLayer'
 
 /** Above the balloons (2,000,000), below the decor UI (3,000,000). */
@@ -29,6 +29,11 @@ export class ChapterCaption {
   show(text: string, now: number): void {
     this.text.setText(text)
     this.shownAt = now
+  }
+
+  /** True while a name is on screen at `now`. */
+  showing(now: number): boolean {
+    return captionShowing(now - this.shownAt)
   }
 
   /** Places and fades the name; returns it while it shows. */

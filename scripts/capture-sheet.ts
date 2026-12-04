@@ -197,7 +197,7 @@ async function shootBook(
     await tapKey(page, `relic:${pick}`)
     await page.waitForFunction(`window.__rv.book?.pick === ${JSON.stringify(pick)}`)
   }
-  await page.waitForTimeout(400) // the book fades in
+  await page.waitForTimeout(400) // settle time: the book does not fade, it just has to draw
   const shown = await rv<[number, string | undefined]>(page, '[rv.story.chapter, rv.caption]')
   if (shown[0] !== story.chapter || shown[1] !== undefined)
     throw new Error(`chapter ${shown[0]}, caption ${shown[1]}: the save advanced on load`)

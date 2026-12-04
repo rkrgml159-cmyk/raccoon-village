@@ -22,7 +22,7 @@
 ## Global Constraints
 
 - `src/domain/**` 는 Phaser·DOM·localStorage 를 import 하지 않고 `Date.now()` 를 부르지 않는다(시간은 인자). 순수 TS, TDD(RED→GREEN→REFACTOR), 도메인 커버리지 90%+ (`npm run test:cov`). `src/domain/story/**` 는 `Simulation.ts` 를 `import type` 으로만 쓴다(순환 import 금지).
-- 한국어 문자열은 `data/dialogue/*.json` 에만(기존 `data/ui.json` 제외). 코드와 시험 코드에 한국어 글자를 쓰지 않는다 — 시험은 JSON 을 읽거나 `'가'` 같은 이스케이프를 쓴다. 화면 숫자는 꾸미기 모드에서만, 도감·챕터 이름에는 숫자가 없다. 자유 텍스트 입력 없음.
+- 한국어 문자열은 `data/dialogue/*.json` 에만(기존 `data/ui.json` 제외). 코드와 시험 코드에 한국어 글자를 쓰지 않는다 — 시험은 JSON 을 읽거나 `'\uac00'` 같은 이스케이프를 쓴다. 화면 숫자는 꾸미기 모드에서만, 도감·챕터 이름에는 숫자가 없다. 자유 텍스트 입력 없음.
 - 저장은 `v: 1` 그대로, `story` 는 선택 필드. `tests/unit/save/fixtures/v1.json` 은 고치지 않는다. 저장소 접근은 `src/app/store.ts` 로만. 경제 값은 `data/economy.json` 에만.
 - 구경 마을(주소에 `n`·`seed`·`species`·`sheet`·`duet`·`demo`, 맞는 `at`, 1 보다 큰 `speed`, `still`)과 저장 없는 `/w/`: `env.rules` 가 없거나 `state.story` 가 없거나 `env.relics` 가 없으면 새 난수 뽑기·새 이벤트·새 스프라이트가 없다. `tests/unit/village/SpectatorGolden.test.ts` 는 고치지 않고 통과한다. 기준 그림은 하나도 바뀌지 않는다: 매 작업 끝에 `git status --short tests/capture/baseline` 이 비어 있어야 한다.
 - "이야기가 도는 마을"(`storyLive`) = `rules` 가 있고 `deps.village === 'saved'` 이고 `deps.mode === 'play'` 이고 `interactive`(정지·시트·쇼케이스·듀엣 아님) — 씬이 `DecorLayer` 를 만드는 조건(VillageScene `create()`)과 같다. 챕터 점검·유물 굴림(`env.relics`)·멈춤·챕터 이름·도감은 여기서만. 없는 `story` 를 만드는 것(`ensureStory`)은 `deps.village === 'saved'` 일 때만(불러오기·새 마을·따라가기·다시 짓기 모두). 읽기 전용 `/w/` 는 저장의 `story` 를 들고만 있다.

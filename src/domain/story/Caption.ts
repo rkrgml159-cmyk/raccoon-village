@@ -10,3 +10,8 @@ export function captionAlpha(ms: number): number {
   if (ms < 0 || ms >= CAPTION_MS) return 0
   return Math.min(1, ms / CAPTION_FADE_MS, (CAPTION_MS - ms) / CAPTION_FADE_MS)
 }
+
+/** True while a chapter name shown `ms` ago is on screen. */
+export function captionShowing(ms: number): boolean {
+  return ms >= 0 && ms < CAPTION_MS
+}

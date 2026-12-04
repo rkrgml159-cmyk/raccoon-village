@@ -163,3 +163,25 @@ it('two chapters in one tick come one per tick (Review Focus 4)', () => {
   expect(t2.events.filter((e) => e.kind === 'chapter')).toEqual([{ kind: 'chapter', to: 4 }])
   expect(tickStory(t2.state, later).events).toEqual([])
 })
+it('the first den that also digs: the build roll first, then the chapter and its spoon (order deliberate)', () => {
+  const v = fresh()
+  const a: HomeAction = { a: 'build', kind: 'den', at: { lane: 0, i: 0 } }
+  const r = settleAction(v, act(v, a), a, CLOCK, CTX1)
+  const by = v.residents[0].id
+  const dig = r.state.story!.relics[0]
+  expect(dig).not.toBe('rusty-spoon')
+  expect(r.events).toEqual([
+    { kind: 'relic', relic: dig, by },
+    { kind: 'chapter', to: 1 },
+    { kind: 'relic', relic: 'rusty-spoon', by },
+  ])
+  expect(r.state.story).toMatchObject({ chapter: 1, relics: [dig, 'rusty-spoon'], unseen: 2 })
+})
+it('no change: settleAction and tickStory hand back the very same state', () => {
+  const v = settleAll(fresh(), [{ a: 'build', kind: 'den', at: { lane: 0, i: 0 } }], CTX)
+  const mv: HomeAction = { a: 'move', from: { lane: 0, i: 0 }, to: { lane: 0, i: 1 } }
+  const moved = act(v, mv)
+  expect(moved).not.toBe(v)
+  expect(settleAction(v, moved, mv, CLOCK, CTX).state).toBe(moved)
+  expect(tickStory(v, CLOCK).state).toBe(v)
+})

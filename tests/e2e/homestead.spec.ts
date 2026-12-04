@@ -451,7 +451,10 @@ test('the wallpaper rebuilds for another village saved by another tab', async ({
   const snap = await other.evaluate(() => window.__rv!.snapshot())
   const raw = JSON.stringify({ ...snap, savedAt: Date.now() })
   await other.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw] as const)
-  await expect.poll(() => w.evaluate(() => window.__rv?.residents.length)).toBe(12)
+  // The storage event and rebuild can take longer than 5 s when the whole suite runs.
+  await expect
+    .poll(() => w.evaluate(() => window.__rv?.residents.length), { timeout: 15_000 })
+    .toBe(12)
   expect(await w.evaluate(() => (window.__rv as unknown as { mark?: boolean }).mark ?? false)).toBe(
     false,
   )

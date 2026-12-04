@@ -163,6 +163,8 @@ export class VillageScene extends Phaser.Scene {
   private decorLayer?: DecorLayer
   private caption?: ChapterCaption
   private owner?: Owner
+  /** The story `window.__rv.story` was last built from (rebuilt only when it changes). */
+  private rvStory?: VillageState['story']
   /** Night grey on resident sprites, and the sky bottom it was computed from. */
   private tint = NO_TINT
   private tintSky = ''
@@ -284,6 +286,7 @@ export class VillageScene extends Phaser.Scene {
       if (this.resizeTimer) clearTimeout(this.resizeTimer)
     })
 
+    this.rvStory = undefined // a new __rv: its story is built on the next frame
     window.__rv = {
       ready: false,
       ctx: this.ctx,
@@ -367,10 +370,13 @@ export class VillageScene extends Phaser.Scene {
       window.__rv.duetLog = this.sim.duetLog
       window.__rv.bubbles = alive
       const { story, hush } = this.sim
-      window.__rv.story = story && {
-        chapter: story.chapter,
-        relics: [...story.relics],
-        unseen: story.unseen,
+      if (story !== this.rvStory) {
+        this.rvStory = story
+        window.__rv.story = story && {
+          chapter: story.chapter,
+          relics: [...story.relics],
+          unseen: story.unseen,
+        }
       }
       window.__rv.caption = caption
       window.__rv.hush = hush?.id
@@ -410,8 +416,12 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
-  /** A sparkle balloon over resident `id` (a relic was found), like the petting heart. */
+  /**
+   * A sparkle balloon over resident `id` (a relic was found), like the petting heart.
+   * None during the hush: the relic is kept and saved without one.
+   */
   private sparkle(id: string): void {
+    if (this.sim.hush) return
     this.bubbles.push(
       { residentId: id, kind: 'icon', text: UI.icons.sparkle, ttlMs: BUBBLE_TTL.icon },
       this.time.now,
@@ -828,7 +838,8 @@ export class VillageScene extends Phaser.Scene {
     } else if (this.ctx.skyKey !== prev.skyKey) {
       this.blender.setTarget(getSky(this.ctx.skyKey))
     }
-    if (this.storyLive) this.checkChapter()
+    // The clock waits while a chapter name shows, so the next one cannot replace it within 4 s.
+    if (this.storyLive && !this.caption?.showing(this.time.now)) this.checkChapter()
   }
 
   private applyLayout(): void {
