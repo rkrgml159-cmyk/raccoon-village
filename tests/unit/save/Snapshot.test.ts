@@ -13,6 +13,7 @@ import { duetHeart } from '@domain/village/Homesteading'
 import { slotX } from '@domain/homestead/Slots'
 import { pairKey } from '@domain/social/Relations'
 import type { SimEnv, VillageState } from '@domain/village/Simulation'
+import type { Resident } from '@domain/resident/Resident'
 import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joining'
 import {
   MAX_RAW,
@@ -21,6 +22,7 @@ import {
   MAX_STOCK,
   MIN_SCALE,
   SAVE_VERSION,
+  followSnapshot,
   fromSnapshot,
   migrate,
   parseSnapshot,
@@ -564,5 +566,114 @@ describe('the pair-heart cooldown survives a reload', () => {
     const s = heartedTenHoursAgo()
     const many = Array.from({ length: 2000 }, () => [key(s), 1])
     expect(edited((o) => (o.heartAge = many))?.heartAge.length).toBeLessThanOrEqual(780)
+  })
+})
+
+describe('followSnapshot', () => {
+  /** What the wallpaper runs: the loaded village, then live states the save never holds. */
+  function live(): VillageState {
+    const s = fromSnapshot(snapOf(village()), RANGE)
+    s.simMs = 5_000_000
+    s.home.heartAt = { kept: 42 }
+    s.residents = s.residents.map((r, i) =>
+      i < 2 ? { ...r, x: 0.9, state: 'walk', targetX: 0.95, stateT: 777 } : r,
+    )
+    return s
+  }
+  /** The play tab's newer save of the same village, changed by `fn`. */
+  const saved = (fn: (s: VillageState) => VillageState = (s) => s): VillageSnapshot =>
+    snapOf(fn(village()))
+  const withHome = (s: VillageState, home: Partial<VillageState['home']>): VillageState => ({
+    ...s,
+    home: { ...s.home, ...home },
+  })
+  const errandTo = (s: VillageState, i: number, r: Partial<Resident>): VillageState => {
+    s.residents = s.residents.map((x, n) => (n === i ? { ...x, ...r } : x))
+    return s
+  }
+
+  it('keeps walking residents where they are and takes the saved inventory and buildings', () => {
+    const cur = live()
+    const snap = saved((s) => {
+      const built = build(s.home, 'tree', { lane: 2, i: 1 }, R)
+      if (typeof built === 'string') throw new Error(built)
+      return withHome(s, { ...built, inventory: { acorn: 3, glint: 4, heart: 5 } })
+    })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.residents.slice(0, 2)).toEqual(cur.residents.slice(0, 2))
+    expect(next.residents[0]).toMatchObject({ x: 0.9, state: 'walk', targetX: 0.95 })
+    expect(next.home.inventory).toEqual({ acorn: 3, glint: 4, heart: 5 })
+    expect(next.home.artifacts).toEqual(snap.artifacts)
+    expect(next.simMs).toBe(5_000_000)
+  })
+
+  it('adds a resident the save has with its mind', () => {
+    const cur = live()
+    const snap = saved()
+    const last = snap.residents[2]
+    snap.residents.push({ ...last, id: 'newcomer', lane: 0, traits: ['dreamer', 'timid'] })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.residents).toHaveLength(cur.residents.length + 1)
+    const added = next.residents.at(-1)!
+    expect(added.id).toBe(snap.residents.at(-1)!.id)
+    expect(next.minds[added.id]?.traits).toEqual(snap.residents.at(-1)!.traits)
+  })
+
+  it('gives up (null) on another seed, another first resident or fewer residents', () => {
+    const cur = live()
+    expect(followSnapshot(cur, { ...saved(), seed: saved().seed + 1 }, RANGE)).toBeNull()
+    const snap = saved()
+    snap.residents[0] = { ...snap.residents[0], id: 'someone-else' }
+    expect(followSnapshot(cur, snap, RANGE)).toBeNull()
+    const fewer = saved()
+    fewer.residents = fewer.residents.slice(0, 2)
+    expect(followSnapshot(cur, fewer, RANGE)).toBeNull()
+  })
+
+  it('sends residents bound for a building the save removed or moved back to idle', () => {
+    const cur = live()
+    errandTo(cur, 0, { state: 'errand', errand: { act: 'gather', at: { lane: 1, i: 2 } } })
+    errandTo(cur, 1, {
+      state: 'sleep',
+      hidden: true,
+      errand: { act: 'sleep', at: { lane: 0, i: 0 } },
+    })
+    errandTo(cur, 2, { state: 'errand', errand: { act: 'peek', at: { lane: 0, i: 3 } } })
+    const snap = saved((s) =>
+      withHome(s, {
+        artifacts: s.home.artifacts
+          .filter((a) => a.kind !== 'tree' && a.kind !== 'den')
+          .map((a) => (a.kind === 'well' ? { ...a, i: 1 } : a)),
+      }),
+    )
+    const next = followSnapshot(cur, snap, RANGE)!
+    for (const r of next.residents) {
+      expect(r.state).toBe('idle')
+      expect(r.errand).toBeUndefined()
+      expect(r.hidden).toBeUndefined()
+    }
+  })
+
+  it('leaves residents bound for a building that is still there alone', () => {
+    const cur = live()
+    const errand = { act: 'gather' as const, at: { lane: 1 as const, i: 2 } }
+    errandTo(cur, 0, { state: 'errand', errand })
+    expect(followSnapshot(cur, saved(), RANGE)!.residents[0]).toMatchObject({
+      state: 'errand',
+      errand,
+    })
+  })
+
+  it('keeps its own pair-heart clock and takes the saved petting times, relations and met', () => {
+    const cur = live()
+    const snap = saved((s) => {
+      s.relations.add(s.residents[0].id, s.residents[2].id, 0.7)
+      return withHome(s, { pettedAt: { [s.residents[2].id]: SAVED_AT - 1 } })
+    })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.home.heartAt).toEqual({ kept: 42 })
+    expect(next.home.pettedAt).toEqual({ [snap.residents[2].id]: SAVED_AT - 1 })
+    expect(next.relations.snapshot()).toEqual(Object.fromEntries(snap.relations))
+    expect([...next.met]).toEqual(snap.met)
   })
 })

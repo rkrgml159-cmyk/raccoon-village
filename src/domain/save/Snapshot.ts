@@ -1,11 +1,11 @@
 import type { Inventory } from '../economy/Inventory'
-import type { Artifact, SkinSet, SkinSlot } from '../homestead/Homestead'
-import { validSlot } from '../homestead/Slots'
+import { artifactAt, type Artifact, type SkinSet, type SkinSlot } from '../homestead/Homestead'
+import { validSlot, type SlotRef } from '../homestead/Slots'
 import { TRAITS, type Trait } from '../mind/Traits'
 import type { Needs } from '../mind/Needs'
 import { createResident } from '../resident/Resident'
 import { RelationTable, pairKey } from '../social/Relations'
-import type { VillageState } from '../village/Simulation'
+import { toIdle, type VillageState } from '../village/Simulation'
 
 export const SAVE_VERSION = 1
 /** A saved text longer than this is not read (it is user-editable storage). */
@@ -185,6 +185,41 @@ export function fromSnapshot(
       pettedAt,
       heartAt: Object.fromEntries(snap.heartAge.map(([key, age]) => [key, snap.simMs - age])),
     },
+  }
+}
+
+/**
+ * A newer save of the village `cur` shows, put on `cur` without moving anyone: the saved home
+ * (but `cur`'s own pair-heart clock, which runs on `cur.simMs`), relations and met, plus residents
+ * the save added. Residents bound for or asleep in a building the save no longer has at that slot
+ * go idle. Null when the save is another village (seed, or `cur.residents` not its first ones).
+ */
+export function followSnapshot(
+  cur: VillageState,
+  snap: VillageSnapshot,
+  visible: readonly [number, number],
+): VillageState | null {
+  if (snap.seed !== cur.home.seed || snap.residents.length < cur.residents.length) return null
+  const same = cur.residents.every((r, i) => {
+    const s = snap.residents[i]
+    return s.id === r.id && s.species === r.species && s.variant === r.variant && s.lane === r.lane
+  })
+  if (!same) return null
+  const loaded = fromSnapshot(snap, visible)
+  const home = { ...loaded.home, heartAt: cur.home.heartAt }
+  const stillThere = (at: SlotRef): boolean =>
+    artifactAt(home, at)?.kind === artifactAt(cur.home, at)?.kind
+  const kept = cur.residents.map((r) => (r.errand?.at && !stillThere(r.errand.at) ? toIdle(r) : r))
+  const added = loaded.residents.slice(cur.residents.length)
+  const minds = { ...cur.minds }
+  for (const r of added) minds[r.id] = loaded.minds[r.id]
+  return {
+    ...cur,
+    residents: [...kept, ...added],
+    minds,
+    relations: loaded.relations,
+    met: loaded.met,
+    home,
   }
 }
 

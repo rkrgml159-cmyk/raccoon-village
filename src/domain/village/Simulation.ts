@@ -188,7 +188,7 @@ function withoutTarget(r: Resident): Resident {
   return out
 }
 
-function toIdle(r: Resident): Resident {
+export function toIdle(r: Resident): Resident {
   const out: Resident = { ...withoutTarget(r), state: 'idle', stateT: IDLE_AFTER_MS }
   delete out.duetId
   delete out.errand

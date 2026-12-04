@@ -27,7 +27,7 @@ import { slotX, stashX } from '@domain/homestead/Slots'
 import { composeArtifact } from '@domain/homestead/ArtifactSprite'
 import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
-import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
+import { followSnapshot, fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
 import type { SceneApi } from '@app/session'
 import { RebuildGate } from '@domain/save/RebuildGate'
 import { scriptFor, facesLeft, sitOffset } from '@domain/social/DuetScript'
@@ -939,6 +939,10 @@ export class VillageScene extends Phaser.Scene {
     return {
       snapshot: (savedAt) => toSnapshot(this.sim, this.visible, savedAt),
       restart: (snap) => {
+        // The same village, newer: follow it in place so nobody jumps back to the saved spot.
+        // New residents get sprites in syncResidentSprites, buildings in HomesteadLayer.sync.
+        const followed = this.rebuild.pending ? null : followSnapshot(this.sim, snap, this.visible)
+        if (followed) return this.setSim(followed)
         // The state changes now, so a reward or save right after this call sees the new village.
         this.setSim(fromSnapshot(snap, this.visible))
         if (!this.rebuild.request()) return // one restart is already queued; it will build this newer village

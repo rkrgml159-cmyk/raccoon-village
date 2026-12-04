@@ -464,6 +464,35 @@ test('the wallpaper follows the play tab, once, after saves made while hidden', 
   expect(errors).toEqual([])
 })
 
+test('the wallpaper follows a save in place: no rebuild, residents only walk', async ({
+  page,
+  context,
+}) => {
+  await openAt(page, ROOT)
+  await expect.poll(() => stored(page)).not.toBeNull()
+  const w = await context.newPage()
+  const errors = watchErrors(w)
+  await openAt(w, `${ROOT}w/`)
+  expect(await artifactCount(w)).toBe(0)
+  // A rebuild replaces window.__rv, so a mark left on it tells whether the scene restarted.
+  const mark = (): Promise<boolean> =>
+    w.evaluate(() => (window.__rv as unknown as { mark?: boolean }).mark === true)
+  await w.evaluate(() => ((window.__rv as unknown as { mark?: boolean }).mark = true))
+  const xs = (): Promise<number[]> => w.evaluate(() => window.__rv!.residents.map((r) => r.x))
+  const before = await xs()
+  const t0 = Date.now()
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:1:2')
+  await tap(page, 'item:den')
+  await expect.poll(() => artifactCount(w)).toBe(1)
+  const after = await xs()
+  const walked = (0.15 * (Date.now() - t0)) / 1000 + 0.01 // faster than any species walks
+  expect(await mark()).toBe(true)
+  expect(after).toHaveLength(before.length)
+  after.forEach((x, i) => expect(Math.abs(x - before[i])).toBeLessThanOrEqual(walked))
+  expect(errors).toEqual([])
+})
+
 test('demo village still: six kinds, twelve residents, no save', async ({ page }) => {
   await open(page, `${ROOT}?demo=full&seed=1&at=2026-01-15T22:00&still=1`)
   const rv = await page.evaluate(() => ({
