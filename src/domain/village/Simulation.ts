@@ -14,6 +14,7 @@ import type { SlotRef } from '../homestead/Slots'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
+import type { StoryState } from '../story/Story'
 import type { Resident, ResidentState } from '../resident/Resident'
 import { effectivePhase, tick, type AIContext, type Profile } from '../resident/UtilityAI'
 import { inReach, pickTarget, type Candidate } from '../social/Matchmaker'
@@ -76,6 +77,8 @@ export interface VillageState {
   duetLog: { type: DuetType; a: string; b: string; at: number }[]
   /** Read and changed only when `SimEnv.rules` is set (play mode). */
   home: Homestead
+  /** Absent in spectator, demo and test villages: they behave as before. */
+  story?: StoryState
 }
 
 export interface SimEnv {
@@ -164,6 +167,7 @@ function cloneState(s: VillageState): VillageState {
     duetLog: [...s.duetLog],
     // Homestead updates always build new objects, so sharing the reference is safe.
     home: s.home,
+    ...(s.story ? { story: s.story } : {}),
   }
 }
 
