@@ -54,9 +54,6 @@ export interface VillageSnapshot {
   heartAge: [string, number][]
 }
 
-/** Pairs kept in `heartAge`: every pair of the most residents a save keeps. */
-const MAX_HEART_AGES = 780 // 40 residents, every pair; the game never has more than a dozen
-
 /** The ids this build knows; anything else in a save is dropped. */
 export interface SaveCatalog {
   species: readonly string[]
@@ -191,8 +188,10 @@ export function fromSnapshot(
 /**
  * A newer save of the village `cur` shows, put on `cur` without moving anyone: the saved home,
  * relations, met and needs and sizes of residents, plus residents the save added. Pair-heart
- * cooldowns are merged (the latest heart of either wins). Residents bound for or asleep in a
- * building the save no longer has at that slot go idle. Null when the save is another village (seed, or `cur.residents` not its first ones).
+ * cooldowns are the save's: every writer loads the newest save before it writes, so the save holds
+ * every heart ever saved, and `cur`'s own entries may be stale (a frozen background tab). Residents
+ * bound for or asleep in a building the save no longer has at that slot go idle. Null when the
+ * save is another village (seed, or `cur.residents` not its first ones).
  */
 export function followSnapshot(
   cur: VillageState,
@@ -206,10 +205,8 @@ export function followSnapshot(
   })
   if (!same) return null
   const loaded = fromSnapshot(snap, visible)
-  // Ages are durations, so they sit on `cur`'s clock as well; per pair the latest heart wins.
-  const heartAt = { ...cur.home.heartAt }
-  for (const [key, age] of snap.heartAge)
-    heartAt[key] = Math.max(heartAt[key] ?? -Infinity, cur.simMs - age)
+  // Ages are durations, so they sit on `cur`'s clock as well.
+  const heartAt = Object.fromEntries(snap.heartAge.map(([key, age]) => [key, cur.simMs - age]))
   const home = { ...loaded.home, heartAt }
   const stillThere = (at: SlotRef): boolean =>
     artifactAt(home, at)?.kind === artifactAt(cur.home, at)?.kind
@@ -432,7 +429,6 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
   const aged = new Set<string>()
   if (Array.isArray(rawAges))
     for (const entry of rawAges as unknown[]) {
-      if (heartAge.length >= MAX_HEART_AGES) break
       if (!Array.isArray(entry) || entry.length !== 2) continue
       const [key, age] = entry as [unknown, unknown]
       if (!livePair(key, ids) || !isNum(age) || age < 0 || aged.has(key)) continue

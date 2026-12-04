@@ -561,12 +561,6 @@ describe('the pair-heart cooldown survives a reload', () => {
     for (const v of [null, 7, 'x', {}, true])
       expect(edited((o) => (o.heartAge = v))?.heartAge).toEqual([])
   })
-
-  it('keeps at most 780 entries', () => {
-    const s = heartedTenHoursAgo()
-    const many = Array.from({ length: 2000 }, () => [key(s), 1])
-    expect(edited((o) => (o.heartAge = many))?.heartAge.length).toBeLessThanOrEqual(780)
-  })
 })
 
 describe('followSnapshot', () => {
@@ -716,7 +710,7 @@ describe('followSnapshot', () => {
       expect(duetHeart(next.home, k, next.simMs + 62 * HOUR, RULES)).toBeDefined()
     })
 
-    it('a pair both know keeps the more recent heart', () => {
+    it('a pair both know takes the save age, whichever heart is more recent', () => {
       const t = live().simMs
       const mine = followSnapshot(
         follower((k) => ({ [k]: t - HOUR })),
@@ -729,24 +723,30 @@ describe('followSnapshot', () => {
         RANGE,
       )!
       const k = pairKey(...(ids(mine).slice(0, 2) as [string, string]))
-      expect(mine.home.heartAt[k]).toBe(t - HOUR)
+      expect(mine.home.heartAt[k]).toBe(t - 10 * HOUR)
       expect(theirs.home.heartAt[k]).toBe(t - 10 * HOUR)
     })
 
-    it('a pair only the follower knows is kept', () => {
-      const cur = follower((_k, ac) => ({ [ac]: 42 }))
-      const ac = Object.keys(cur.home.heartAt)[0]
-      expect(followSnapshot(cur, savedHeart(), RANGE)!.home.heartAt).toEqual({ [ac]: 42 })
+    it('a frozen background tab drops its stale cooldowns for the save ones', () => {
+      // Tab A froze with a|b and a|c just hearted; tab B played on for days and saved a|b only
+      // 10 h ago and a|c long enough ago that it left the save. A must not bring either back.
+      const t = live().simMs
+      const cur = follower((ab, ac) => ({ [ab]: t - HOUR, [ac]: t - HOUR }))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      const [a, b] = ids(next)
+      expect(next.home.heartAt).toEqual({ [pairKey(a, b)]: t - 10 * HOUR })
     })
 
-    it('the follower writes the other tab cooldown back when it saves', () => {
+    it('a pair only the follower knows is dropped', () => {
+      const cur = follower((_k, ac) => ({ [ac]: 42 }))
+      expect(followSnapshot(cur, savedHeart(), RANGE)!.home.heartAt).toEqual({})
+    })
+
+    it('the follower writes only the save cooldowns back when it saves', () => {
       const cur = follower((_k, ac) => ({ [ac]: live().simMs - 5 * HOUR }))
       const next = followSnapshot(cur, savedHeart(10), RANGE)!
-      const [a, b, c] = ids(next)
-      expect(Object.fromEntries(snapOf(next).heartAge)).toEqual({
-        [pairKey(a, b)]: 10 * HOUR,
-        [pairKey(a, c)]: 5 * HOUR,
-      })
+      const [a, b] = ids(next)
+      expect(Object.fromEntries(snapOf(next).heartAge)).toEqual({ [pairKey(a, b)]: 10 * HOUR })
     })
   })
 })
