@@ -1,21 +1,31 @@
 import { test, expect, type Page } from '@playwright/test'
 import economy from '../../data/economy.json' with { type: 'json' }
 import ui from '../../data/ui.json' with { type: 'json' }
+import {
+  AT,
+  KEY,
+  ROOT,
+  demoSave,
+  hitKeys,
+  mode,
+  open,
+  openAt,
+  overlap,
+  putSave,
+  richVillage,
+  stored,
+  tap,
+  tapSlot,
+  tapWorld,
+  type Snap,
+} from './helpers'
 
-const ROOT = '/raccoon-village/'
-const AT = '2026-04-10T12:00'
-const KEY = 'rv.village'
 const BAD_KEY = 'rv.village.bad'
 const HOUR = 3_600_000
-/** A spectator page of the same origin: it never writes, so storage can be set from it. */
-const NEUTRAL = `${ROOT}?seed=1&n=1&still=1`
-const DEMO = `${ROOT}?demo=full&seed=1&at=${AT}`
 
 const START = economy.start
 const DEN_COST = economy.artifacts.den.cost[0]
 const INVITE_COST = economy.invite.base
-
-type Snap = ReturnType<NonNullable<Window['__rv']>['snapshot']>
 
 function watchErrors(page: Page): string[] {
   const errors: string[] = []
@@ -26,49 +36,6 @@ function watchErrors(page: Page): string[] {
   return errors
 }
 
-async function open(page: Page, url: string): Promise<void> {
-  await page.goto(url)
-  await page.waitForFunction(() => window.__rv?.ready)
-}
-
-/**
- * A saved village at a fixed clock. The address cannot set the clock of a saved village
- * (that would make it a spectator), so the test page sets the test-only hook instead.
- */
-async function openAt(page: Page, url: string): Promise<void> {
-  await page.addInitScript((at) => {
-    window.__rvTest = { at }
-  }, AT)
-  await open(page, url)
-}
-
-const stored = (page: Page): Promise<string | null> =>
-  page.evaluate((k) => localStorage.getItem(k), KEY)
-
-/** Puts `raw` in the save before the village page loads. */
-async function putSave(page: Page, raw: string): Promise<void> {
-  await open(page, NEUTRAL)
-  await page.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw] as const)
-}
-
-/** The demo village (12 residents, every building kind) as a save made `agoMs` ago. */
-async function demoSave(page: Page, agoMs = 0): Promise<string> {
-  await open(page, DEMO)
-  const snap = await page.evaluate(() => window.__rv!.snapshot())
-  return JSON.stringify({ ...snap, savedAt: Date.now() - agoMs })
-}
-
-/** A new saved village with `inv` added to its stock, loaded at `/`. */
-async function richVillage(page: Page, inv: Partial<Snap['inventory']>): Promise<void> {
-  await openAt(page, ROOT)
-  const snap = await page.evaluate(() => window.__rv!.snapshot())
-  await putSave(page, JSON.stringify({ ...snap, inventory: { ...snap.inventory, ...inv } }))
-  await openAt(page, ROOT)
-}
-
-const mode = (page: Page): Promise<string | undefined> => page.evaluate(() => window.__rv?.mode)
-const hitKeys = (page: Page): Promise<string[]> =>
-  page.evaluate(() => window.__rv?.hit.map((h) => h.key) ?? [])
 const inventory = (page: Page): Promise<Snap['inventory']> =>
   page.evaluate(() => ({ ...window.__rv!.inventory }))
 
@@ -95,30 +62,6 @@ async function setHidden(page: Page, hidden: boolean): Promise<void> {
 
 const artifactCount = (page: Page): Promise<number> =>
   page.evaluate(() => window.__rv?.artifacts.length ?? -1)
-
-/** Clicks the middle of the `__rv.hit` box `key` once it is there. */
-async function tap(page: Page, key: string): Promise<void> {
-  await expect.poll(() => hitKeys(page)).toContain(key)
-  const b = await page.evaluate((k) => window.__rv!.hit.find((h) => h.key === k)!, key)
-  await page.mouse.click(b.x + b.w / 2, b.y + b.h / 2)
-}
-
-/**
- * Taps a slot or building until `want` is the mode. A resident drawn over a building takes the
- * tap first (that opens its skin row); from there a building tap opens the building row.
- */
-async function tapWorld(page: Page, key: string, want: string): Promise<void> {
-  await expect(async () => {
-    await tap(page, key)
-    await expect.poll(() => mode(page), { timeout: 500 }).toBe(want)
-  }).toPass({ timeout: 40_000 })
-}
-
-/** An empty-slot mark takes the tap even with a resident under it (one starts on slot 1:2). */
-async function tapSlot(page: Page, key: string): Promise<void> {
-  await tap(page, key)
-  await expect.poll(() => mode(page)).toBe('build')
-}
 
 /**
  * Clicks on the upper body of resident `i` (positions are feet). A lane-1 raccoon is over 80 px
@@ -321,9 +264,6 @@ test('the menu row and the button never cover a slot or a building', async ({ pa
   await tapSlot(page, 'slot:2:2')
   await expect.poll(() => hitKeys(page)).toContain('item:den')
   const hit = await page.evaluate(() => window.__rv!.hit.map((h) => ({ ...h })))
-  type B = (typeof hit)[number]
-  const overlap = (a: B, b: B): boolean =>
-    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
   const items = hit.filter((h) => h.key.startsWith('item:'))
   const world = hit.filter((h) => h.key.startsWith('slot:') || h.key.startsWith('artifact:'))
   const button = hit.find((h) => h.key === 'button')!

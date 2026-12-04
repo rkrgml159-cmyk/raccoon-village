@@ -37,6 +37,12 @@ declare global {
       hit: { key: string; x: number; y: number; w: number; h: number }[]
       /** Whether this tab saves and shows the decor button (saved and read-only villages). */
       owner?: Owner
+      /** The saved village's story (chapter, relics found in order, relics not yet looked at). */
+      story?: { chapter: number; relics: string[]; unseen: number }
+      /** The chapter name on screen, while it shows. */
+      caption?: string
+      /** The newcomer the village stands still for, during a hush. */
+      hush?: string
       /** The village as it would be saved now. */
       snapshot(): VillageSnapshot
     }
