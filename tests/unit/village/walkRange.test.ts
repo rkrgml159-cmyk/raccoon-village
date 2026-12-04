@@ -52,4 +52,9 @@ describe('joinerRange', () => {
     expect(joinerRange(ctx(true), joinId('dragon', 1))).toBe(X_FALLBACK)
     expect(joinerRange(ctx(true), 'raccoon-0')).toBe(X_FALLBACK)
   })
+
+  it('falls back to X_FALLBACK for an id named after an inherited object key', () => {
+    expect(joinerRange(ctx(true), 'constructor-j1')).toBe(X_FALLBACK)
+    expect(joinerRange(ctx(true), '__proto__-j1')).toBe(X_FALLBACK)
+  })
 })
