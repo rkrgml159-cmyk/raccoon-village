@@ -40,6 +40,7 @@ import { showcaseLayout } from '@domain/village/Showcase'
 import { LANES, clampX, remapX, toScreen } from '@domain/village/Lanes'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { SkyBlender, getSky } from '@domain/sky/SkyPalette'
+import { actorTint } from '@domain/background/ForestPlan'
 import type { BootDeps } from '@app/boot'
 import { loadRegistry, animKey, defaultVariant, allVariants } from '@domain/sprites/SpriteRegistry'
 import {
@@ -85,6 +86,8 @@ const isSheet = (sheet?: string): boolean =>
 /** Above the forest's front layer (1,000,000), which would hide the lower cells. */
 const SHEET_DEPTH = 1_500_000
 const DEBUG_DEPTH = 10000
+/** Untinted (day). */
+const NO_TINT = 0xffffff
 const DUET_PAIR_DX = 0.05
 const DUET_COLUMNS = [0.2, 0.5, 0.8]
 const MOOD_OF: Partial<Record<DuetType, Mood>> = {
@@ -143,6 +146,9 @@ export class VillageScene extends Phaser.Scene {
   private decor: DecorState = { mode: 'off' }
   private decorLayer?: DecorLayer
   private owner?: Owner
+  /** Night grey on resident sprites, and the sky bottom it was computed from. */
+  private tint = NO_TINT
+  private tintSky = ''
 
   constructor(private readonly deps: BootDeps) {
     super('village')
@@ -160,6 +166,8 @@ export class VillageScene extends Phaser.Scene {
       return
     }
     this.sheetSprites = []
+    this.tint = NO_TINT
+    this.tintSky = ''
     this.walkRanges.clear()
     this.profiles.clear()
     this.visible = this.isPortrait() ? VISIBLE_X.portrait : VISIBLE_X.landscape
@@ -312,6 +320,7 @@ export class VillageScene extends Phaser.Scene {
       this.stepSim(dt)
     }
 
+    this.syncTint()
     this.forest.render(this.ctx.season, this.blender.current)
     this.sky.setGroundY(this.forest.groundTop)
     this.sky.render(this.blender.current, this.ctx.moonPhase)
@@ -803,6 +812,7 @@ export class VillageScene extends Phaser.Scene {
     const sprite = this.add
       .sprite(0, 0, this.bank.textureKey(r.species, r.variant, 'idle', 0, skin))
       .setOrigin(0.5, 1)
+      .setTint(this.tint)
     this.sprites.push(sprite)
     this.skinKeys.push(skin)
     this.animKeys.push('')
@@ -849,6 +859,17 @@ export class VillageScene extends Phaser.Scene {
     this.bank.releaseUnused(worn)
   }
 
+  /** Night grey for residents (sheet pictures stay untinted); recomputed when the sky moves. */
+  private syncTint(): void {
+    const sky = this.blender.current
+    if (sky.bottom === this.tintSky) return
+    this.tintSky = sky.bottom
+    const tint = actorTint(sky)
+    if (tint === this.tint) return
+    this.tint = tint
+    for (const sprite of this.sprites) sprite.setTint(tint)
+  }
+
   /** Buildings, stash and carried loads; nothing without rules (the spectator village). */
   private syncHomestead(): void {
     if (!this.homestead) return
@@ -862,8 +883,9 @@ export class VillageScene extends Phaser.Scene {
       sleepers: sleeperSlots(this.residents),
       stash: stashShown(home.inventory, this.residents),
       sleepy: UI.icons.sleepy,
+      tint: this.tint,
     })
-    this.carryIcons?.sync(this.residents, (i) => this.sprites[i])
+    this.carryIcons?.sync(this.residents, (i) => this.sprites[i], this.tint)
   }
 
   private actionCtx(rules: EconomyRules): ActionCtx {

@@ -89,10 +89,22 @@ export function planLayer(
 
 /** Grey multiplier from the brightness of the sky's bottom colour, clamped to 0.35..1. */
 export function tintFor(sky: SkyColors): number {
-  const [r, g, b] = hexToRgb(sky.bottom)
-  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255
-  const v = Math.round(Math.min(1, Math.max(TINT_MIN, lum)) * 255)
+  const v = Math.round(Math.min(1, Math.max(TINT_MIN, skyLum(sky))) * 255)
   return (v << 16) | (v << 8) | v
+}
+
+/** Sky-bottom brightness at which buildings and residents show untinted. */
+export const ACTOR_DAY_LUM = 0.87
+
+/** Grey multiplier for buildings and residents: like `tintFor`, but day skies reach full white. */
+export function actorTint(sky: SkyColors): number {
+  const v = Math.round(Math.min(1, Math.max(TINT_MIN, skyLum(sky)) / ACTOR_DAY_LUM) * 255)
+  return (v << 16) | (v << 8) | v
+}
+
+function skyLum(sky: SkyColors): number {
+  const [r, g, b] = hexToRgb(sky.bottom)
+  return (0.299 * r + 0.587 * g + 0.114 * b) / 255
 }
 
 /** Renders a tile's pixel map to RGBA using a season palette; '.' stays transparent. */

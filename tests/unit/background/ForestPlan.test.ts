@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ACTOR_DAY_LUM,
   GROUND_LINE_ROWS,
+  actorTint,
   composeLayer,
   multiplyBuffer,
   paintTile,
@@ -8,6 +10,7 @@ import {
   tintFor,
 } from '../../../src/domain/background/ForestPlan'
 import type { SceneLayer, TileDef } from '../../../src/domain/sprites/types'
+import { getSky } from '../../../src/domain/sky/SkyPalette'
 
 function tile(id: string, w = 10, h = 8): TileDef {
   return { id, size: [w, h], rows: Array.from({ length: h }, () => 'T'.repeat(w)), ground: h - 1 }
@@ -113,6 +116,31 @@ describe('tintFor', () => {
   })
   it('day sky is near white', () => {
     expect((tintFor(sky('#e8f1e4')) >> 16) & 0xff).toBeGreaterThan(0xe0)
+  })
+})
+
+describe('actorTint', () => {
+  const seasons = ['spring', 'summer', 'autumn', 'winter']
+  const parts = ['dawn', 'day', 'dusk', 'night']
+  it('day lum constant', () => {
+    expect(ACTOR_DAY_LUM).toBe(0.87)
+  })
+  it('day skies give white', () => {
+    for (const s of seasons) expect(actorTint(getSky(`${s}-day`))).toBe(0xffffff)
+  })
+  it('night skies give the clamped grey', () => {
+    for (const s of seasons) expect(actorTint(getSky(`${s}-night`))).toBe(0x676767)
+  })
+  it('dusk and dawn sit between', () => {
+    expect(actorTint(getSky('spring-dusk'))).toBe(0xcfcfcf)
+    expect(actorTint(getSky('summer-dawn'))).toBe(0xf1f1f1)
+  })
+  it('is never darker than the forest tint', () => {
+    for (const s of seasons)
+      for (const p of parts) {
+        const sky = getSky(`${s}-${p}`)
+        expect(actorTint(sky) & 0xff).toBeGreaterThanOrEqual(tintFor(sky) & 0xff)
+      }
   })
 })
 
