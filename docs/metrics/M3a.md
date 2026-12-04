@@ -1,6 +1,6 @@
 # M3a 측정
 
-브랜치 `feat/m3a-chapters`(M2c 다듬기 위에 쌓음, 병합·배포 전). 값과 결정은 모두 Claude 가 정했고 사장님 확인 대기다(`docs/decisions.md`, 열린 질문 14).
+PR #10, 2026-12-05 main 병합·배포(main c15935d). 값과 결정은 모두 Claude 가 정했고 사장님 확인 대기다(`docs/decisions.md`, 열린 질문 14).
 
 ## 최종 값 (`data/economy.json` 의 `relics`)
 

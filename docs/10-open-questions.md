@@ -55,7 +55,7 @@
 - 사장님이 정할 것: 마음 수입이 너무 짜면 `pairEveryMs`·`petEveryMs` 를 줄이고, 색조가 어둡거나 칙칙하면 밤 흰색 쪽으로 올린다. M3(챕터 진행)가 마음을 쓰게 하면 이 값을 다시 본다.
 
 ## 14. M3a 에서 Claude 가 정한 것 12개 — 🟡 사장님 확인 대기 (2026-12-04)
-브랜치 `feat/m3a-chapters`(M2c 다듬기 위에 쌓음, PR 대기, 병합·배포 전). 설계서(`docs/superpowers/specs/2026-12-04-m3a-chapters-relics-design.md`)와 계획은 Claude 가 썼고 사장님 승인 전이다. 유물·챕터 글은 Claude 가 썼고 사장님 검수 대기. 값과 시뮬은 `docs/metrics/M3a.md`, 결정 줄은 `docs/decisions.md`.
+2026-12-05 에 main 에 병합·배포했다(PR #10, 병합은 사장님 결정. 아래 항목 확인은 아직). 설계서(`docs/superpowers/specs/2026-12-04-m3a-chapters-relics-design.md`)와 계획은 Claude 가 썼고 사장님 승인 전이다. 유물·챕터 글은 Claude 가 썼고 사장님 검수 대기. 값과 시뮬은 `docs/metrics/M3a.md`, 결정 줄은 `docs/decisions.md`.
 1. 챕터 3 조건에 "챕터 2 뒤 실제 7일"을 더했다. 02 문서 초안은 "첫 계절 변화"뿐이라 12월에 시작하면 석 달을 기다린다. 틀리면 상수 하나.
 2. "아티팩트 10개"의 아티팩트를 건물이 아닌 유물로 읽었다.
 3. 유물 17종의 이름과 글, 챕터 이름을 설계서 표로 정했다. 톤 검수 필요.

@@ -107,7 +107,7 @@ e2e 가 지키는 것: 새 마을(너구리 1마리·시작 도토리·버튼), 
 
 기준 그림 `tests/capture/baseline/`: 기존 5장(`play-desktop`·`play-mobile`·`showcase-desktop`·`wallpaper-desktop`·`wallpaper-mobile`)은 M2b 와 같다. 이번에 `demo-desktop.png`·`demo-mobile.png` 2장을 더했다. 이 둘이 ubuntu CI 에서도 같을지는 **PR 의 CI 에서 확인**한다(이 PC 에서만 만들었다).
 
-## 마음 다듬기 (2026-12-04, 브랜치 `feat/m2c-polish`, 병합 전)
+## 마음 다듬기 (2026-12-04, PR #9, 2026-12-05 병합·배포)
 
 값: 시작 마음 2 · 쓰다듬기 주민마다 실제 20시간(`petEveryMs` 72000000) · 같은 짝 168시간(`pairEveryMs` 604800000, 저장) · 방치 주민당 시간당 0.005(비운 시간이 8시간 상한이라 주민 12명이어도 `floor(12 × 0.005 × 8) = 0`, 비운 동안 마음은 쌓이지 않는다). 초대·건물 값은 그대로. 같은 짝 제한은 `heartAge` 로 저장하고 비운 시간도 더해 흐른다(8시간 상한). 기준 플레이어는 방문마다 껐다 켠다(저장 왕복 + `applyOffline` 8시간).
 
