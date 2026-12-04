@@ -83,19 +83,18 @@ describe('no dead end', () => {
 })
 
 describe('time away vs left on (spec 4.3: 50-100%)', () => {
-  it.each(SEEDS)(
-    'seed %i: offline / online per resource in 0.5-1.0',
-    (seed) => {
-      const hours = ECONOMY.heart.pairEveryMs / 3_600_000
-      const village = fullVillage(seed, ECONOMY)
-      const away = offlineReward(village.home, village.residents.length, hours * 3_600_000, ECONOMY)
-      const on = hourlyOnline(village, hours, ECONOMY, seed)
-      for (const r of ['acorn', 'glint', 'heart'] as const) {
-        const ratio = away[r] / hours / on[r]
-        expect(ratio, r).toBeGreaterThanOrEqual(0.5)
-        expect(ratio, r).toBeLessThanOrEqual(1)
-      }
-    },
-    SLOW,
-  )
+  it.each(SEEDS)('seed %i: offline / online for acorn and glint in 0.5-1.0', (seed) => {
+    // The longest absence the game pays (`elapsedSince` caps it at `offline.capMs`).
+    const hours = ECONOMY.offline.capMs / 3_600_000
+    const village = fullVillage(seed, ECONOMY)
+    const away = offlineReward(village.home, village.residents.length, hours * 3_600_000, ECONOMY)
+    const on = hourlyOnline(village, hours, ECONOMY, seed)
+    for (const r of ['acorn', 'glint'] as const) {
+      const ratio = away[r] / hours / on[r]
+      expect(ratio, r).toBeGreaterThanOrEqual(0.5)
+      expect(ratio, r).toBeLessThanOrEqual(1)
+    }
+    // No hearts while away: an absence is capped at 8 h and 12 residents round down to 0 hearts.
+    expect(away.heart).toBe(0)
+  })
 })
