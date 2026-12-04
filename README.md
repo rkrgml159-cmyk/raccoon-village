@@ -7,7 +7,7 @@
 - 확정 결정 로그: [docs/decisions.md](docs/decisions.md)
 - 스택: Phaser 4 · TypeScript · Vite · Capacitor · Supabase (예정)
 
-현재 단계: **M2c 구현 완료**(2026-12-04, feat/m2c-homestead — 전체 검토·PR·배포는 병합 전). 너구리 1마리와 빈 터에서 시작해 건물 6종을 놓고, 마음으로 주민을 초대하고, 스킨 8종을 입히고, 껐다 켜도 마을이 남으며, 돌아오면 주민이 모아 둔 것을 들고 나온다. 마지막 배포는 M2b(2026-11-11, main 2b09d2d). 다음: M3 서사.
+현재 단계: **M2c 배포 완료**(2026-12-04, GitHub Pages, main 26f9213). 너구리 1마리와 빈 터에서 시작해 건물 6종을 놓고, 마음으로 주민을 초대하고, 스킨 8종을 입히고, 껐다 켜도 마을이 남으며, 돌아오면 주민이 모아 둔 것을 들고 나온다. 월페이퍼 전력은 아직 재지 않았다. 다음: M3 서사.
 
 ## 로컬 실행
 ```
@@ -71,6 +71,6 @@ npm run capture:sheet -- --demo              # ?demo=full 16장 (--skins, --arti
 - [x] 껐다 켜도 주민·관계·건물·스킨·자원이 그대로, 저장이 깨져도 게임이 뜬다(`rv.village.bad`) — 단위(스냅샷 왕복·파싱) + e2e
 - [x] 2시간 비운 뒤 돌아오면 주민이 들고 나오고 창고가 늘어난다 — e2e(`savedAt` 을 과거로)
 - [ ] `?demo=full` 스크린샷에서 6종 건물·8종 스킨이 구분되고 스킨 시트 25종이 어색하지 않다 — 캡처는 `captures/` 에 만들었고 **사람 확인 대기**
-- [x] 경제 시뮬 시험 통과(다 채우는 날 14일차), `npm test` · `npm run build` · lint · e2e 통과, 도메인 커버리지 90%+ — vitest 1050(57파일), e2e 46 통과 + 2 건너뜀, statements 98.81% · branches 97.03% · functions 99.75% · lines 99.42%
+- [x] 경제 시뮬 시험 통과(다 채우는 날 14일차), `npm test` · `npm run build` · lint · e2e 통과, 도메인 커버리지 90%+ — vitest 1057(57파일), e2e 50 통과 + 2 건너뜀, statements 98.81% · branches 97.04% · functions 99.75% · lines 99.42%
 - [ ] 월페이퍼 전력 기준 — **미측정**(클라우드 세션 필요). 구경 모드·월페이퍼의 기존 동작과 기존 기준 그림 5장은 그대로(`demo-desktop`·`demo-mobile` 2장 추가)
-- [ ] `/code-review high`, `/security-review` — 병합 전 검토 대기. 문서 갱신은 완료
+- [x] 검토 — 브랜치 전체 검토(Important 3건 수정·재검토 통과) 뒤 PR #7 병합, Pages 배포(main 26f9213, run 47274812573). 보안 검토는 병합 뒤(2026-12-04)에 했고 막는 문제는 없다. 고칠 것 3건(`?speed`·`?at`·`?still` 링크가 저장 마을을 빨리 돌림, `?sheet=constructor` 가 오류, 저장의 `scale`·`stock` 상한 없음)은 다듬기 브랜치 몫
