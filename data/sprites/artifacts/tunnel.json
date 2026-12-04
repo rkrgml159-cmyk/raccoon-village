@@ -1,0 +1,41 @@
+{
+  "id": "tunnel",
+  "size": [44, 30],
+  "ground": 29,
+  "fixed": {
+    "M": "#3b4046",
+    "m": "#737b82"
+  },
+  "rows": [
+    "....................G...G...................",
+    "................G.gggggggg..G...............",
+    "...............gggggggggggggg...............",
+    "............GgggggGGGGggGgggggg.............",
+    "............ggggggggGgGGGGgGGgggG...........",
+    "..........ggggGGgGGgGgGggGGGGGgggg..........",
+    "........GgggGggGggggGgGGGGgGGGGGggg.........",
+    "........gggGGGgGGggGgGGgGGgGGGGGggggG.......",
+    ".......gggGGgGGgGGGVRRVRrGGGGGGGGGggg.......",
+    "......ggggGGGGGGVrRVRRVRrVRRGgGGGggggg......",
+    "......ggGGGGGggrrrRRRRVRrVRRVGGGGggGgg......",
+    "....GggGgGGGGVRrrrRDDDDDDVRRrrrgGGGGggg.....",
+    "....gggGGGGGRVRrrDDDDDDDDDDRrrrVGGgGGggg....",
+    "....ggGGgGGrRVRRDDDDDDDDDDDDrrRVRGgGGgggG...",
+    "...gggGGGGgrrVDDDDDDDDDDDDDDDDRRRGGGGgggg...",
+    "...gggGGGGVrrrDDDDDDDDDDDDDDDDRRRrGgGgggg...",
+    "...gggGGGRVrrDDDDDDDDDDDDDDDDDDRrrrgGGGgg...",
+    "..ggGGGGGRVRDDDDDDDDDDDDDDDDDDDDrrrGgGgGgg..",
+    "..ggGGgGrRRRDDDDDDDDDDDDDDDDDDDDrrRRGggGgg..",
+    ".gggGGGGrrRDDDDDDDDDDDDDDDDDDDDDDRRRGGGgggg.",
+    ".ggGGGGgrrrDDDDDDDDDDDDDDDDDDDDDDRRRggGGGgg.",
+    ".ggggggRrrDDDDDDDDDDDDDDDDDDDDDDDDRrrGggGgg.",
+    ".ggGGgGRRRDDDDDDDDDDDDDDDDDDDDDDDDrrrgGGggg.",
+    "GggGGGgRRRDDDDDDDDDDDDDDDDDDDDDDDDrrRgGgGgg.",
+    "ggGGgGGrRRDDDDDDDDDDDMMDDDDDDDDDDDRRRGGgGGgg",
+    "ggGgGGrrrDDDDDDDDDDDMDDMDDDDDDDDDDDRRRgggGgg",
+    "ggggGGrrrDDDDDDDDDDttttttDDDDDDDDDDrrrGgGGgg",
+    "gggggGRRRDDDDDDDDDMDDDDDDMDDDDDDDDDrrrGgGGgg",
+    "ggGgGGRRRDDDDDDDDttttttttttDDDDDDDDrrrGGGGgg",
+    "ggGGGGrrrDDDDDDTmTTTTTTTTTTmTDDDDDDRRRGgGggg"
+  ]
+}

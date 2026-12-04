@@ -49,10 +49,12 @@ raccoon-village/
 │   ├── platform/             # Capacitor 어댑터, 웹 어댑터 (알림/저장/햅틱 추상화)
 │   ├── net/                  # Supabase 클라이언트, 스냅샷 동기화, 방문
 │   └── app/                  # 엔트리: /play, /w/:id
-├── data/                     # dialogue/*.json, artifacts.json, skins.json, holidays.json
+├── data/                     # dialogue/*.json, artifacts.json, economy.json, holidays.json, sprites/skins/<id>.json
 ├── assets/                   # sprites/, audio/, (원본은 Git LFS 또는 별도 저장소)
 └── tests/                    # vitest(unit), playwright(e2e)
 ```
+> M2c 실제 구성: `src/domain/` 은 `economy/`(자원·규칙·방치 계산), `homestead/`(건물·자리·꾸미기 상태 기계), `skins/`, `save/`(스냅샷·탭 주인), `village/`(`Joining`·`Homesteading` 등 시뮬), `social/`·`mind/`·`speech/`·`sprites/` 등. `src/app/` 에 `store.ts`(저장소 접근 한 곳)·`session.ts`(불러오기·자동 저장·탭 따라가기)·`query.ts`·`boot.ts`, `src/render/` 에 `homestead/`(건물·창고 그림)·`ui/`(꾸미기 화면). 값은 `data/economy.json`·`data/artifacts.json`.
+
 핵심 원칙: **`src/domain`은 Phaser를 import하지 않는다.** 이 경계 덕분에 Claude가 TDD로 로직 대부분을 브라우저 없이 작성·검증할 수 있고, 토큰이 가장 많이 드는 "눈으로 확인" 작업이 줄어든다.
 
 ## 핵심 시스템 설계 메모
@@ -64,14 +66,16 @@ raccoon-village/
 - 날씨: Open-Meteo (`https://api.open-meteo.com/v1/forecast?latitude=..&longitude=..&current=weather_code`). 1시간 캐시. 실패 시 무시.
 - 테스트: 고정 Date 주입으로 계절·시간대 경계값 전부 단위테스트.
 
-### 방치(오프라인) 진행
-- 마지막 저장 시각과 현재 시각의 차를 **도메인 시뮬레이션의 축약 계산**으로 처리(틱을 실제로 돌리지 않음). 상한 8시간.
-- 복귀 연출: 너구리가 모은 자원을 들고 집에서 나오는 애니메이션. 숫자 팝업 금지(기둥 1).
+### 방치(오프라인) 진행 (M2c 구현)
+- 마지막 저장 시각(`savedAt`, 실제 시각)과 지금의 차를 **계산식으로** 처리한다(틱을 돌리지 않음). `src/domain/economy/Offline.ts`: `elapsedSince`(0 ~ 상한 8시간, 1분 미만·시계가 뒤로 감·NaN 이면 0), `offlineReward`(도토리·반짝이·마음, 값은 `data/economy.json` 의 `offline`), `applyOffline`(인벤토리에 넣고 나무·우물 재고를 경과만큼 `regenStock` 으로 회복, 30분 이상이면 욕구를 새로 뽑고 관계를 경과만큼 복귀).
+- 계산하는 때는 플레이 모드로 불러올 때와 숨겨졌던 탭이 다시 보일 때(폰에서 다른 앱에 갔다 온 경우). 계산된 보상은 불러오는 순간 인벤토리에 넣고 바로 저장한다(연출 도중에 꺼도 잃지 않는다). 월페이퍼는 계산하지 않는다.
+- 복귀 연출: 주민 최대 5명이 숨숨집(없으면 화면 가장자리)에서 `carry` 로 나와 창고로 걸어가고, 창고 더미 그림이 실제 인벤토리를 따라 커진다. 숫자 팝업 금지(기둥 1).
+- 시간 축: 재고 회복은 시뮬 시간(`dtMs × speed`), 걷기·행동·듀엣·`carry` 는 실제 시간이다. `savedAt`·`pettedAt` 은 `?at` 과 무관한 `Date.now()` 이고 앱 층(`src/app/`)이 도메인에 넣어 준다.
 
 ### 스프라이트 파이프
 - 베이스 너구리: 1벌(idle, walk, sit, sleep, shake, interact ×2) 좌우 플립.
 - 팔레트 스왑: 셰이더(WebGL) 1개로 원본 팔레트 → 타깃 팔레트 매핑. 무늬 변형은 별도 오버레이 레이어.
-- 스킨: 프레임별 앵커 JSON(`anchors.json`)으로 위치. Aseprite 태그 → 내보내기 스크립트.
+- 스킨(M2c): 앵커 이름(`head`·`front`·`back`)과 리그별 위치를 스킨 파일(`data/sprites/skins/<id>.json`)에 둔다. Aseprite 내보내기 스크립트는 쓰지 않음.
 - 렌더 비용: 너구리 30마리 + 파티클에서도 모바일 60fps, 월페이퍼 30fps 캡.
 
 ### 오디오 (ASMR 믹서)
@@ -81,9 +85,14 @@ raccoon-village/
 - 모바일 백그라운드: 앱이 백그라운드면 오디오 정지(배터리).
 
 ### 저장/동기화
-- 로컬: IndexedDB(웹) / Capacitor Preferences(모바일)에 `VillageSnapshot` JSON. 버전 필드 + 마이그레이션.
-- 클라우드: 로그인(익명 → 이메일/Apple/Google 연결) 후 Supabase `villages` 테이블에 스냅샷 upsert. 마지막 수정 시각 기준 충돌 해결(LWW), 충돌 시 더 많은 "마음"을 가진 쪽 우선.
-- 월페이퍼 `/w/:publicId`: RLS로 공개 읽기 허용 컬럼만 노출(이름·스냅샷). 이메일 등 개인정보는 컬럼 분리.
+- **로컬(M2c 구현)**: 웹은 **localStorage**(키 `rv.village`)에 `VillageSnapshot` JSON 한 덩어리. 설계 단계에서 적었던 IndexedDB 는 쓰지 않는다(스냅샷이 수 KB 이고 동기 API 라 코드가 짧다). 모바일(Capacitor Preferences)로 옮기는 것은 M5 이고, 그때를 위해 스냅샷에 버전(`v: 1`)을 넣었다.
+- 순수 도메인(`src/domain/save/`): `toSnapshot`·`fromSnapshot`·`parseSnapshot`(모양·범위 검사, 알 수 없는 종족·스킨·건물·변형 id 는 그 항목만 버림, 원문 100만 자·주민 64명 상한)·`migrate`. 저장하지 않는 것: 진행 중인 듀엣, 주민의 현재 상태(불러오면 전부 `idle`), 다툼 뒤 피하기, 듀엣 기록, 말풍선, 같은 짝 마음 제한 기록. 주민 위치는 보이는 범위 안의 비율 `u`(0..1)로 저장해 화면 방향이 바뀌어도 불러올 수 있다.
+- 저장소 접근은 `src/app/store.ts` 한 곳(읽기·쓰기·`rv.village.bad` 보관·`storage` 이벤트). 쓰기 실패(용량·사생활 보호 모드·저장소 없음)는 콘솔 경고 1번 뒤 저장 없이 계속 돈다. 불러오지 못하면 원문을 `rv.village.bad` 에 마지막 1개만 옮겨 두고 새 마을로 시작한다. 조용히 지우지 않는다.
+- **탭 주인**(`src/domain/save/Ownership.ts`, `src/app/session.ts`): 보이는 플레이 탭이 저장의 주인이다. 숨겨지는 순간 한 번 저장하고 그 뒤로는 쓰지 않는다. 다시 보이면 저장소의 스냅샷이 자기 것보다 새것인지 보고 새것이면 다시 읽어 이어 가고(이때 방치 보상 계산), 저장을 다시 시작한다. 두 탭이 동시에 보이면 다른 탭의 저장을 `storage` 이벤트로 받은 탭이 저장을 멈추고 꾸미기 버튼을 숨긴다. 월페이퍼는 읽기 전용으로 `storage` 이벤트 때 다시 읽는다.
+- 저장 시점: 플레이어 조작(짓기·옮기기·치우기·올리기·초대·스킨·쓰다듬기) 직후, 30초마다, 탭이 숨겨질 때(`visibilitychange`·`pagehide`).
+- 모드: 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)가 주소에 있으면 구경 마을로 저장을 쓰지 않는다. `window.__rv` 에 `village`(saved·readonly·spectator)·`inventory`·`artifacts`·`mode`(꾸미기)·`owner`·`hit`·`snapshot()` 이 있다(e2e·스크립트용).
+- 클라우드(M4): 로그인(익명 → 이메일/Apple/Google 연결) 후 Supabase `villages` 테이블에 스냅샷 upsert. 마지막 수정 시각 기준 충돌 해결(LWW), 충돌 시 더 많은 "마음"을 가진 쪽 우선.
+- 월페이퍼 `/w/:publicId`(M4): RLS로 공개 읽기 허용 컬럼만 노출(이름·스냅샷). 이메일 등 개인정보는 컬럼 분리.
 
 ### 방문/환승역 (Supabase)
 - `visits(from_village, to_village, raccoon_params, gift, created_at)`: 비동기 방문 기록.

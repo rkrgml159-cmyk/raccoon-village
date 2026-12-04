@@ -1,0 +1,31 @@
+{
+  "id": "flower",
+  "slot": "head",
+  "anchor": "head",
+  "layer": "above",
+  "rows": [".p.", "pcp", ".p."],
+  "colors": {
+    "p": "#f2a7c3",
+    "c": "#f4d35e"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [1, -2]
+    },
+    "bird": {
+      "offset": [1, -2]
+    },
+    "quad-deer": {
+      "offset": [4, -2]
+    },
+    "quad-l": {
+      "offset": [0, -2]
+    },
+    "quad-s": {
+      "offset": [0, -2]
+    },
+    "raccoon": {
+      "offset": [0, -2]
+    }
+  }
+}

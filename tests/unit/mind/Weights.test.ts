@@ -36,6 +36,22 @@ describe('composeWeights', () => {
     expect(w.forage).toBe(DEFAULT_EXTRA.forage)
     expect(w.approach).toBe(DEFAULT_EXTRA.approach)
   })
+  it('gather and peek are 0 without extra', () => {
+    const w = composeWeights(base, { ...zero, hunger: 1, bored: 1 }, [], table)
+    expect(w.gather).toBe(0)
+    expect(w.peek).toBe(0)
+  })
+  it('gather follows hunger, peek follows boredom, traits multiply', () => {
+    const t = { ...table, glutton: { gather: 1.5 }, curious: { peek: 1.5 } } as TraitTable
+    const extra = { gather: 0.08, peek: 0.05 }
+    const w = composeWeights(base, { ...zero, hunger: 0.5, bored: 0.5 }, [], t, extra)
+    expect(w.gather).toBeCloseTo(0.08 * 2, 9)
+    expect(w.peek).toBeCloseTo(0.05 * 1.5, 9)
+    const g = composeWeights(base, zero, ['glutton', 'curious'], t, extra)
+    expect(g.gather).toBeCloseTo(0.08 * 1.5, 9)
+    expect(g.peek).toBeCloseTo(0.05 * 1.5, 9)
+    expect(composeWeights(base, zero, [], t, { gather: 0, peek: 0 }).gather).toBe(0)
+  })
   it('returns a fresh object', () => {
     expect(composeWeights(base, zero, [], table)).not.toBe(base)
   })

@@ -1,0 +1,26 @@
+{
+  "id": "button-leaf",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "G": "#7bb061",
+    "g": "#4e7a3f",
+    "S": "#d8ecc4",
+    "B": "#3a2e24",
+    "b": "#5a4838"
+  },
+  "rows": [
+    "...DDDDDD...",
+    "..DbbbbbbD..",
+    ".DbbbbDDGbD.",
+    "DbbbbDGGGGbD",
+    "DbbbDGGSGGbD",
+    "DbbDGGSGGgbD",
+    "DbbDGSGGgDbD",
+    "DbbDgSggDbbD",
+    "DbbbDSDDbbbD",
+    ".DbbSbbbbbD.",
+    "..DbbbbbbD..",
+    "...DDDDDD..."
+  ]
+}

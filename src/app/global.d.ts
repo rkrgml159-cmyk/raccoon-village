@@ -3,6 +3,12 @@ import type { Resident } from '@domain/resident/Resident'
 import type { Duet } from '@domain/social/Duets'
 import type { Bubble } from '@domain/speech/Bubbles'
 import type { VillageState } from '@domain/village/Simulation'
+import type { Inventory } from '@domain/economy/Inventory'
+import type { Artifact } from '@domain/homestead/Homestead'
+import type { DecorState } from '@domain/homestead/DecorMenu'
+import type { Owner } from '@domain/save/Ownership'
+import type { VillageSnapshot } from '@domain/save/Snapshot'
+import type { VillageKind } from './query'
 
 declare global {
   interface Window {
@@ -20,6 +26,17 @@ declare global {
       minds?: VillageState['minds']
       /** Screen-space feet position per resident (same order as `residents`). */
       positions: { x: number; y: number }[]
+      village: VillageKind
+      inventory: Inventory
+      artifacts: Artifact[]
+      /** Decor mode ('off' outside it). */
+      mode: DecorState['mode']
+      /** Screen boxes of the tappable decor controls (filled by the decor screen). */
+      hit: { key: string; x: number; y: number; w: number; h: number }[]
+      /** Whether this tab saves and shows the decor button (saved and read-only villages). */
+      owner?: Owner
+      /** The village as it would be saved now. */
+      snapshot(): VillageSnapshot
     }
   }
 }

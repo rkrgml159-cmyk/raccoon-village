@@ -1,0 +1,33 @@
+{
+  "id": "den-2",
+  "size": [40, 26],
+  "ground": 25,
+  "rows": [
+    "........................................",
+    "..................G.....................",
+    "..............G...GGGGG.................",
+    "..............GGgGGGGGggGgG.............",
+    "..........G.GGggggggGgGGGGgG............",
+    "..........GGGgGGgGGgGgGggGGGGGG.........",
+    ".........GgGGggGggggGgGGGGgGGGG.........",
+    "........GGGGGGgGGggGgGGgGGgGGGGG........",
+    "......GggGGGgGGgGGGGGGgGGGGGGGGGG.......",
+    "......GGGgGGGGGGGGgGGGGGGGGgGgGGGgG.....",
+    ".....GggGGGGGggGggGGGgGGGGggGGGGGgg.....",
+    ".....GgGgGGGGGgGrgrrgrrgGGgGgGGgGGG.....",
+    "....GGGGGGGGgRgRrRRRVRRRrRggGGGgGGgG....",
+    "....ggGGgGGgrrrrrrrrrrrrrrrrrGGGGGgG....",
+    "...GggGGGRrRRRrRRRrRRRrRRRrRRgrgGGGGG...",
+    "..GGGgGGgrrrrrrrttttrrrrrrrrrrrrGgGgG...",
+    "..GGGgRRVRRRrRRtDDDDtRRRrRRRrRRRgRGgGG..",
+    "..gGGgrrrrrrrrtDDDDDDtrrrrrrrrrrVrrGgG..",
+    "..gGRRrRRRrRRtDDDDDDDDtRRRrttRrRRRrgGg..",
+    "..grrrrrrrrrrtDDDDDDDDtrrrtDDtrrrrrrrGG.",
+    ".GgRrRRRrRRRrtDDDDDDDDtRrRtDStRRrRRRrRG.",
+    "..rrrrrrrrrrtDDDDDDDDDDtrrrttrrrrrrrrr..",
+    "..rRRRrRRRrRtDDDDDDDDDDtRRrRRRrRRRrRRR..",
+    "..rrrrrrrrrrtDDDDDDDDDDtrrrrrrrrrrrrrr..",
+    "..RRrRRRrRRRtDDDDDDDDDDtrRRRrRRRrRRRrR..",
+    ".ggGggGggGggGTTTTTTTTTTgGggGggGggGggGgg."
+  ]
+}

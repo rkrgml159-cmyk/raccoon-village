@@ -1,0 +1,23 @@
+{
+  "id": "remove",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "R": "#d8584a",
+    "r": "#9a3228"
+  },
+  "rows": [
+    ".DD......DD.",
+    "DRRD....DRRD",
+    "DRRRD..DRRrD",
+    ".DRRRDDRRrD.",
+    "..DRRRRRrD..",
+    "...DRRRrD...",
+    "...DRRRrD...",
+    "..DRRrDRRrD.",
+    ".DRRrD.DRRrD",
+    "DRRrD...DRrD",
+    "DRrD.....DrD",
+    ".DD.......D."
+  ]
+}

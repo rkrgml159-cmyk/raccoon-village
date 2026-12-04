@@ -1,0 +1,32 @@
+{
+  "id": "ribbon",
+  "slot": "neck",
+  "anchor": "head",
+  "layer": "above",
+  "rows": ["r.r", "rdr", "r.r"],
+  "colors": {
+    "r": "#d2475a",
+    "d": "#a3303f"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [4, 7]
+    },
+    "bird": {
+      "offset": [3, 4]
+    },
+    "quad-deer": {
+      "offset": [-2, 5]
+    },
+    "quad-l": {
+      "offset": [5, 8]
+    },
+    "quad-s": {
+      "offset": [4, 5]
+    },
+    "raccoon": {
+      "offset": [2, 8]
+    }
+  },
+  "hide": ["sleep"]
+}

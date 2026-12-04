@@ -27,6 +27,8 @@ async function main(): Promise<void> {
   // Clamped like the app's query parser; a non-numeric --n is dropped (app default applies).
   const n = Number.isFinite(nArg) ? Math.max(1, Math.min(MAX_N, Math.round(nArg))) : undefined
   const nQuery = n === undefined ? '' : `&n=${n}`
+  // --demo: the full demo village (every building kind), the M2c baseline.
+  const path = `w/?${process.argv.includes('--demo') ? 'demo=full&' : ''}speed=1&seed=1${nQuery}`
   const thresholdArg = Number(args['active-threshold'])
   const activeThreshold =
     Number.isFinite(thresholdArg) && thresholdArg > 0 ? thresholdArg : DEFAULT_ACTIVE_THRESHOLD
@@ -49,7 +51,7 @@ async function main(): Promise<void> {
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
       const loadStart = Date.now()
-      await page.goto(`${base}w/?speed=1&seed=1${nQuery}`)
+      await page.goto(base + path)
       await page.waitForFunction(
         () => (window as unknown as { __rv?: { ready?: boolean } }).__rv?.ready === true,
       )
@@ -139,7 +141,7 @@ async function main(): Promise<void> {
         `- Chromium: ${version}`,
         `- 환경: headless Chromium, software GL likely. WebGL renderer: ${glRenderer || 'unknown'}; UA: ${userAgent}`,
         '- hidden 구간은 `document.hidden`/`visibilityState`를 덮어써 에뮬레이트한 것이며 실제 브라우저 스로틀링이 아니다.',
-        `- 파라미터: minutes=${minutes}, interval=${interval}s, samples=${total}, hidden samples=${hiddenCount} (index ${hiddenStart}..${hiddenEnd - 1}), viewport=1280x720, url=/raccoon-village/w/?speed=1&seed=1${nQuery}`,
+        `- 파라미터: minutes=${minutes}, interval=${interval}s, samples=${total}, hidden samples=${hiddenCount} (index ${hiddenStart}..${hiddenEnd - 1}), viewport=1280x720, url=/raccoon-village/${path}`,
         `- 주민 수: n=${n ?? 'default 12'}`,
         '',
         '| time(s) | segment | cpu_s_per_' + interval + 's | heap_mb |',

@@ -1,6 +1,26 @@
+import type { SlotRef } from '../homestead/Slots'
 import type { SpriteState } from '../sprites/types'
 
-export type ResidentState = 'idle' | 'walk' | 'sit' | 'sleep' | 'forage' | 'approach' | 'duet'
+export type ResidentState =
+  | 'idle'
+  | 'walk'
+  | 'sit'
+  | 'sleep'
+  | 'forage'
+  | 'approach'
+  | 'duet'
+  | 'errand'
+  | 'gather'
+  | 'peek'
+  | 'carry'
+
+/** What a resident walks toward (`errand`) and then does there. */
+export interface Errand {
+  act: 'gather' | 'peek' | 'sleep' | 'carry'
+  at?: SlotRef
+  load?: 'acorn' | 'glint'
+  amount?: number
+}
 
 export interface Resident {
   id: string
@@ -15,6 +35,8 @@ export interface Resident {
   targetX?: number
   targetId?: string
   duetId?: string
+  errand?: Errand
+  hidden?: boolean
   /** Most recent states, at most 3. */
   history: ResidentState[]
 }
@@ -41,7 +63,9 @@ export function createResident(
 
 /** Sprite pose for a state; the new M2b states reuse existing poses until they get their own. */
 export function spriteStateOf(state: ResidentState): SpriteState {
-  if (state === 'approach') return 'walk'
+  if (state === 'approach' || state === 'errand' || state === 'carry') return 'walk'
   if (state === 'forage' || state === 'duet') return 'idle'
+  if (state === 'gather') return 'shake'
+  if (state === 'peek') return 'interact_a'
   return state
 }

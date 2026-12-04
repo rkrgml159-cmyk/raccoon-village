@@ -225,6 +225,11 @@ describe('variants', () => {
     )
   })
 
+  it('animKey adds a skin key only when there is one', () => {
+    expect(animKey('fox', 'red', 'idle', 'candy,flower')).not.toBe(animKey('fox', 'red', 'idle'))
+    expect(animKey('fox', 'red', 'idle', '')).toBe(animKey('fox', 'red', 'idle'))
+  })
+
   it('defaultVariant uses first palette and first key of each axis', () => {
     expect(defaultVariant(axisSpecies())).toBe('a|x|m|t|normal')
   })

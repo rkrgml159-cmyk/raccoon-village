@@ -3,6 +3,7 @@
   "rigs": ["biped"],
   "anchor": "front",
   "layer": "above",
+  "slot": "hand",
   "offset": [0, 0],
   "rows": [
     "DDD",

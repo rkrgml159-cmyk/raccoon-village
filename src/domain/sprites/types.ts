@@ -1,4 +1,5 @@
 import type { Voice } from '../speech/Voice'
+import type { SkinSlot } from '../homestead/Homestead'
 
 export type SpriteState =
   'idle' | 'walk' | 'sit' | 'sleep' | 'shake' | 'interact_a' | 'interact_b' | 'happy' | 'sulk'
@@ -27,6 +28,8 @@ export interface PartDef extends PartVariant {
   layer: 'above' | 'below'
   fixed?: string
   states?: Partial<Record<SpriteState, PartVariant>>
+  /** A skin worn in this slot replaces the part (the elder's cane). */
+  slot?: SkinSlot
 }
 
 export interface Weights {
@@ -36,6 +39,8 @@ export interface Weights {
   sleep: number
   forage?: number
   approach?: number
+  gather?: number
+  peek?: number
 }
 
 export interface SpeciesDef {

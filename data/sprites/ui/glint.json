@@ -1,0 +1,23 @@
+{
+  "id": "glint",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "Y": "#fff6c8",
+    "y": "#ffcf4a"
+  },
+  "rows": [
+    ".....DD.....",
+    ".....yD.....",
+    "....DyyD....",
+    "....DYyD....",
+    "..DDyYYyDD..",
+    "DyyyYYYYyyyD",
+    "DDDyyYYYyDDD",
+    "...DyYYyD...",
+    "....DYyD....",
+    "....DyyD....",
+    ".....yD.....",
+    ".....DD....."
+  ]
+}

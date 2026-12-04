@@ -1,0 +1,39 @@
+{
+  "id": "lantern-glow",
+  "size": [28, 28],
+  "ground": 27,
+  "fixed": {
+    "O": "#fbe3a0",
+    "o": "#f2a94e"
+  },
+  "rows": [
+    "............................",
+    "............................",
+    "........o.o.o.o.o.o.o.......",
+    "...........o.o.o............",
+    "....o.o.o.o.o.o.o.o.o.o.....",
+    ".......o.o.o.o.o.o.o........",
+    "....o.o.o.ooOoOoO.o.o.o.o...",
+    ".....o.o.OoOoOoOoOoo.o......",
+    "..o.o.o.OoOoOoOoOoOoo.o.o...",
+    ".....o.OoOoOoOoOoOoOoo.o....",
+    "..o.o.ooOoOoOOOOOoOoO.o.o.o.",
+    "...o.ooOoOoOOOOOOOoOoO.o....",
+    "..o.o.OoOoOOOOOOOOOoOoo.o.o.",
+    "...o.ooOoOOOOOOOOOoOoO.o....",
+    "..o.o.OoOoOOOOOOOOOoOoo.o.o.",
+    "...o.ooOoOOOOOOOOOoOoO.o....",
+    "..o.o.OoOoOOOOOOOoOoOoo.o.o.",
+    ".....o.OoOoOOOOOoOoOoo.o....",
+    "..o.o.ooOoOoOoOoOoOoO.o.o.o.",
+    ".....o.ooOoOoOoOoOoO.o.o....",
+    "..o.o.o.ooOoOoOoOoO.o.o.o...",
+    ".......o.o.OoOoOoo.o.o......",
+    "....o.o.o.o.o.o.o.o.o.o.....",
+    ".........o.o.o.o.o.o........",
+    "......o.o.o.o.o.o.o.o.......",
+    "............................",
+    "..........o.o.o.o.o.........",
+    "............................"
+  ]
+}

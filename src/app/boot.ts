@@ -5,7 +5,13 @@ import type { Mode } from '@domain/wallpaper/PowerPolicy'
 import { VillageScene } from '@render/scenes/VillageScene'
 import { WindSynth } from '@render/audio/WindSynth'
 import { bindPowerPolicy } from './powerBinding'
-import { parseQuery, type BootOptions } from './query'
+import { ECONOMY, SPECIES } from '@domain/sprites/catalog'
+import { allVariants } from '@domain/sprites/SpriteRegistry'
+import { ARTIFACT_KINDS, type EconomyRules } from '@domain/economy/Rules'
+import { parseSnapshot, type SaveCatalog } from '@domain/save/Snapshot'
+import { parseQuery, villageKind, type BootOptions, type VillageKind } from './query'
+import { Session } from './session'
+import { createStore } from './store'
 
 export interface BootDeps {
   clock: Clock
@@ -14,6 +20,9 @@ export interface BootDeps {
   mode: Mode
   blendMs: number
   wind: WindSynth
+  village: VillageKind
+  session?: Session
+  rules: EconomyRules
 }
 
 const WIND_GAIN = 0.12
@@ -27,7 +36,37 @@ export function makeDeps(mode: Mode, search = location.search): BootDeps {
     const start = parsed.at ? new FixedClock(parsed.at).now() : new Date()
     clock = new FastClock(start, opts.speed)
   }
+  const catalog: SaveCatalog = {
+    species: Object.keys(SPECIES),
+    skins: Object.keys(ECONOMY.skins),
+    kinds: ARTIFACT_KINDS,
+    variants: Object.fromEntries(Object.entries(SPECIES).map(([id, sp]) => [id, allVariants(sp)])),
+  }
+  let storage: Storage | undefined
+  try {
+    storage = window.localStorage
+  } catch {
+    storage = undefined // blocked storage (private mode, policy): the village just is not kept
+  }
+  const store = createStore(storage, window)
+  // A spectator village neither reads nor writes the save.
+  const raw = parsed.spectate ? null : store.read()
+  const hasSave = raw !== null && parseSnapshot(raw, catalog) !== null
+  const village = villageKind(mode, parsed.spectate, hasSave)
+  const session =
+    village === 'spectator'
+      ? undefined
+      : new Session(
+          village,
+          store,
+          catalog,
+          { now: () => Date.now(), doc: document, win: window },
+          ECONOMY,
+        )
   return {
+    village,
+    session,
+    rules: ECONOMY,
     clock,
     rng: mulberry32(seed),
     opts,

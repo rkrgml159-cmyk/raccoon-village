@@ -1,0 +1,55 @@
+import { validateRules, type EconomyRules } from '../../../src/domain/economy/Rules'
+
+/** Frozen copy of the starting economy; tests must not depend on data/*.json. */
+export const TEST_RULES: EconomyRules = validateRules(
+  {
+    start: { acorn: 8, glint: 0, heart: 0 },
+    artifacts: {
+      den: { cost: [5], upgrade: [15, 30] },
+      tree: { cost: [3, 8, 15], stock: { gives: 'acorn', everyMs: 600000, max: 3 } },
+      well: { cost: [12], stock: { gives: 'glint', everyMs: 1800000, max: 2 } },
+      bench: { cost: [8, 12] },
+      lantern: { cost: [15, 20] },
+      tunnel: { cost: [60] },
+    },
+    skins: {
+      flower: 3,
+      ribbon: 3,
+      scarf: 4,
+      sunglasses: 4,
+      hardhat: 5,
+      candy: 5,
+      handlamp: 6,
+      backpack: 8,
+    },
+    invite: { base: 2, perJoin: 1 },
+    capacityMax: 12,
+    forageAcornChance: 0.2,
+    weights: { gather: 0.08, peek: 0.05 },
+    relief: { gather: { hunger: 0.3 }, peek: { bored: 0.2 } },
+    actMs: [6000, 10000],
+    errandMs: 20000,
+    heart: { pairEveryMs: 3600000, petEveryMs: 180000 },
+    benchSit: 1.5,
+    offline: {
+      capMs: 28800000,
+      minMs: 60000,
+      rerollNeedsMs: 1800000,
+      acornPerTreeHour: 4,
+      acornPerResidentHour: 3,
+      glintPerWellHour: 1.5,
+      glintPerResidentHour: 1,
+      heartPerResidentHour: 0.5,
+    },
+    stashLevels: [10, 30],
+    carry: { max: 5, ms: 12000 },
+  },
+  {
+    den: { max: 4, stages: 3, sprites: ['den-1', 'den-2', 'den-3'] },
+    tree: { max: 3, stages: 1, sprites: ['tree'] },
+    well: { max: 1, stages: 1, sprites: ['well'] },
+    bench: { max: 2, stages: 1, sprites: ['bench'] },
+    lantern: { max: 2, stages: 1, sprites: ['lantern'], glow: 'lantern-glow' },
+    tunnel: { max: 1, stages: 1, sprites: ['tunnel'] },
+  },
+)

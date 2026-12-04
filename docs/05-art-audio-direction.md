@@ -20,10 +20,16 @@
 
 **M2b 추가 프레임(72장)**: 리그마다 shake 4 · interact_a 4 · interact_b 4 · happy 2 · sulk 2 = 12장을 더해 **리그당 26프레임, 상태 9개**가 됐다. 앵커 5개는 그대로이고, 조각 연결성 테스트가 전 상태·전 프레임을 검사한다.
 - 프레임레이트(fps): idle 2 · walk 8 · sit 2 · sleep 1 · interact_a/b 6 · happy 4 · sulk 2 · shake 8.
-- interact_a = 상대 쪽으로 기울여 앞발/손 내밀기, interact_b = 받는 쪽 끄덕임, happy = 1~2 px 작은 점프, sulk = 머리 숙이고 낮추기(등 돌리기는 렌더 flip), shake = M2c 나무 흔들기용(그려만 두고 아직 안 씀).
+- interact_a = 상대 쪽으로 기울여 앞발/손 내밀기, interact_b = 받는 쪽 끄덕임, happy = 1~2 px 작은 점프, sulk = 머리 숙이고 낮추기(등 돌리기는 렌더 flip), shake = M2c 에서 `gather`(나무 흔들기)가 쓴다.
 - 확인: `npm run capture:sheet -- --duet=all`(8종 듀엣 정지 컷), `--duet=<type>`.
 
-스킨은 슬롯별 오버레이 + 앵커로 M2c.
+스킨 8종은 M2c에서 슬롯별 오버레이 + 앵커로 들어왔다(아래 "M2c 추가 그림").
+
+## M2c 추가 그림 (전부 픽셀맵 JSON)
+- **건물·창고** `data/sprites/artifacts/*.json`: `den-1`·`den-2`·`den-3`(숨숨집 3단계), `tree`, `well`, `bench`, `lantern`(+ 불빛 `lantern-glow`), `tunnel`, 창고 그루터기 `stash-0`~`stash-3`(도토리 더미 4단계, 0 이 빈 그루터기)와 `stash-glint`(반짝이가 있을 때). 기존 타일 꼴(`TileDef`)에 계절 팔레트(숲과 같은 역할 문자 — 잎 색이 계절을 따름)와 고정 색(`fixed`)을 더했다. 목록·최대 개수·단계·그림 id 는 `data/artifacts.json`.
+- **스킨** `data/sprites/skins/<id>.json` 8종: 꽃·리본·목도리·썬글라스·안전모·솜사탕·손 랜턴·배낭. 한 파일에 슬롯(`slot` head/hand/neck/back)·앵커(`head`·`front`·`back`)·그리는 층(`layer`)·픽셀(`rows`)·자기 색(`colors`, 종족 팔레트와 무관)과 **리그 6종 각각의 위치**(`rigs.<리그>.offset`)를 둔다. 상태별로 숨길 때는 `hide` 목록을 쓴다. 지팡이(`data/sprites/parts/cane.json`)는 `slot: "hand"` 가 붙어, 손 스킨을 입은 노인은 지팡이를 숨긴다.
+- **UI 아이콘** `data/sprites/ui/*.json`: `acorn`·`glint`·`heart`(자원), `button-leaf`(꾸미기 버튼), `slot`(빈 칸 표시), `move`·`remove`·`upgrade`·`invite`(건물 메뉴), `digits`(숫자 글리프). 건물·스킨 아이콘은 본 그림을 줄여 쓴다. 글자는 숫자뿐이라 번역할 문자열이 없다.
+- 확인: `npm run capture:sheet -- --skins`(`captures/sheet-skins.png`: 25종 × 8스킨), `--artifacts`(`sheet-artifacts.png`: 그림 14장 × 4계절), `--demo`(`?demo=full` 계절 4 × 낮·밤 × 가로·세로 16장 `demo-*.png`), `--decor`(꾸미기 모드 3장 `decor-*.png`). 산출물은 `captures/`(git 무시). 화면에서는 `?sheet=skins`·`?sheet=artifacts`.
 
 ## 배경 타일 (M2a)
 역할 글자(타일): `. T t G g F f R r K k V S D A`. 데이터는 `data/sprites/tiles/*.json`, 배치는 `data/scenes/forest.json`. `src/domain/background/ForestPlan.ts`가 레이어마다 한 장의 정적 이미지로 합성하고(계절·뷰 변경 때만 재생성), `src/render/background/ForestLayer.ts`가 그린다.
@@ -35,7 +41,7 @@
 `canopy-a`는 데이터만 있고 장면에서 쓰지 않는다(미사용).
 
 ## 아티팩트/배경 에셋 목록 (MVP)
-숨숨집(3단계), 나무(4계절 × 3성장), 우물, 벤치, 랜턴, 터널 입구, 숲 타일 레이어 3장(back·mid·front, 아래 배경 타일 참조), 하늘 그라디언트(시간대 4 × 계절 4 = 16, 코드로 보간해 실제 파일은 색상표), 파티클(낙엽·눈·비·반딧불·벚꽃), UI 아이콘 20종, 스킨 초기 8종(썬글라스, 솜사탕, 목도리, 꽃, 안전모, 랜턴, 리본, 배낭).
+숨숨집(3단계), 나무(M2c는 성장 단계 1개, 잎 색이 계절을 따름. 4계절 × 3성장은 이후), 우물, 벤치, 랜턴, 터널 입구, 숲 타일 레이어 3장(back·mid·front, 아래 배경 타일 참조), 하늘 그라디언트(시간대 4 × 계절 4 = 16, 코드로 보간해 실제 파일은 색상표), 파티클(낙엽·눈·비·반딧불·벚꽃), UI 아이콘(M2c에서 10종: 자원 3·꾸미기 버튼·빈 칸·메뉴 4·숫자 글리프, 나머지는 이후), 스킨 초기 8종(썬글라스, 솜사탕, 목도리, 꽃, 안전모, 랜턴, 리본, 배낭).
 
 ## 제작 도구 파이프라인
 | 단계 | 도구 | 비고 |

@@ -1,0 +1,19 @@
+{
+  "id": "stash-0",
+  "size": [20, 12],
+  "ground": 11,
+  "rows": [
+    "....tTTTTTTTTTTt....",
+    "...tTTTttttttTTTt...",
+    "...TTttTTTTTTttTT...",
+    "...TTtTTttttTTtTT...",
+    "...TTttTTTTTTttTT...",
+    "...tTTTttttttTTTt...",
+    "...ttTttTtttTttTt...",
+    "...tgTtTttTttTtTt...",
+    "...tGgtTtTGtTtTTt...",
+    "...ttTtTGgtTttTTt...",
+    "..ttTtTtTtTTtTtTtt..",
+    ".GtTttTtTtTTtTtTTtG."
+  ]
+}

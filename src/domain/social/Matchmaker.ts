@@ -8,7 +8,15 @@ export interface Candidate {
   state: ResidentState
 }
 
-const UNAVAILABLE: readonly ResidentState[] = ['duet', 'sleep', 'approach']
+const UNAVAILABLE: readonly ResidentState[] = [
+  'duet',
+  'sleep',
+  'approach',
+  'errand',
+  'gather',
+  'peek',
+  'carry',
+]
 const NEAR_EPS = 0.05
 
 /**

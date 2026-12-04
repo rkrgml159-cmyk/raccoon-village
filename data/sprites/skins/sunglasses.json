@@ -1,0 +1,34 @@
+{
+  "id": "sunglasses",
+  "slot": "head",
+  "anchor": "head",
+  "layer": "above",
+  "rows": ["aaahka", "...kk."],
+  "colors": {
+    "a": "#c9ccd4",
+    "k": "#1f2a36",
+    "h": "#9fd3ea"
+  },
+  "rigs": {
+    "biped": {
+      "offset": [1, 3]
+    },
+    "bird": {
+      "offset": [0, 2],
+      "rows": ["aahka", "..kk."]
+    },
+    "quad-deer": {
+      "offset": [2, 2]
+    },
+    "quad-l": {
+      "offset": [3, 2]
+    },
+    "quad-s": {
+      "offset": [0, 2],
+      "rows": ["aaaahka", "....kk."]
+    },
+    "raccoon": {
+      "offset": [1, 3]
+    }
+  }
+}

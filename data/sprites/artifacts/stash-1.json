@@ -1,0 +1,27 @@
+{
+  "id": "stash-1",
+  "size": [20, 15],
+  "ground": 14,
+  "fixed": {
+    "C": "#5a3e26",
+    "N": "#c88a4a",
+    "n": "#8a5a30"
+  },
+  "rows": [
+    "....................",
+    "....CCC.CCC.CCC.....",
+    "....NNn.NNn.NNn.....",
+    "....NNnTNNnTNNnt....",
+    "...tTnTttntttnTTt...",
+    "...TTttTTTTTTttTT...",
+    "...TTtTTttttTTtTT...",
+    "...TTttTTTTTTttTT...",
+    "...tTTTttttttTTTt...",
+    "...ttTttTtttTttTt...",
+    "...tgTtTttTttTtTt...",
+    "...tGgtTtTGtTtTTt...",
+    "...ttTtTGgtTttTTt...",
+    "..ttTtTtTtTTtTtTtt..",
+    ".GtTttTtTtTTtTtTTtG."
+  ]
+}

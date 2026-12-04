@@ -46,6 +46,13 @@ describe('Matchmaker', () => {
     }
   })
 
+  it('excludes residents on an errand, gathering, peeking or carrying', () => {
+    const others = (['errand', 'gather', 'peek', 'carry'] as const).map((state) =>
+      c(state, 0.5, { state }),
+    )
+    expect(pickTarget(self, others, none, free, () => 0.5)).toBeUndefined()
+  })
+
   it('undefined when none', () => {
     expect(pickTarget(self, [], none, free, () => 0.5)).toBeUndefined()
     expect(

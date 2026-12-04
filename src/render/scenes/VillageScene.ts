@@ -1,55 +1,89 @@
 import Phaser from 'phaser'
 import { NEED_ICON_KEY, type NeedKey } from '@domain/mind/Needs'
 import { Emitter, type GameEvents } from '@domain/events'
-import { computeDateContext, type DateContext } from '@domain/time/DateContext'
+import { computeDateContext, type DateContext, type Season } from '@domain/time/DateContext'
 import { createResident, spriteStateOf, type Resident } from '@domain/resident/Resident'
 import { profileFor, type Profile } from '@domain/resident/UtilityAI'
 import {
   createVillageState,
+  pet,
+  startCarry,
   stepVillage,
   type SimEnv,
   type SimEvent,
   type VillageState,
 } from '@domain/village/Simulation'
+import { applyOffline } from '@domain/economy/Offline'
+import { ARTIFACT_KINDS, type ArtifactKind, type EconomyRules } from '@domain/economy/Rules'
+import {
+  applyAction,
+  decorReduce,
+  menuItems,
+  type ActionCtx,
+  type DecorState,
+  type DecorTap,
+} from '@domain/homestead/DecorMenu'
+import { slotX, stashX } from '@domain/homestead/Slots'
+import { composeArtifact } from '@domain/homestead/ArtifactSprite'
+import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
+import type { Owner } from '@domain/save/Ownership'
+import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
+import type { SceneApi } from '@app/session'
 import { scriptFor, facesLeft, sitOffset } from '@domain/social/DuetScript'
 import { DUET_TYPES, type DuetType } from '@domain/social/types'
 import { BubbleQueue, BUBBLE_TTL, type Bubble } from '@domain/speech/Bubbles'
 import { speak, type Mood } from '@domain/speech/Voice'
 import { pickThought } from '@domain/speech/Thoughts'
 import { bestBand, pickDreamy, pushRecent } from '@domain/speech/Recent'
-import { createVillage } from '@domain/village/Village'
+import type { VillageInput } from '@domain/village/Village'
 import { showcaseLayout } from '@domain/village/Showcase'
-import { LANES, clampX, remapX, toScreen, walkRangeFor } from '@domain/village/Lanes'
+import { LANES, clampX, remapX, toScreen } from '@domain/village/Lanes'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { SkyBlender, getSky } from '@domain/sky/SkyPalette'
 import type { BootDeps } from '@app/boot'
 import { loadRegistry, animKey, defaultVariant, allVariants } from '@domain/sprites/SpriteRegistry'
 import {
+  ARTIFACT_SPRITES,
   BEHAVIOR_TRAITS,
   FOREST,
   PARTS,
   RIGS,
+  SKINS,
   SPECIES,
   THOUGHTS,
   TILES,
   UI,
+  UI_ICONS,
 } from '@domain/sprites/catalog'
 import { STATES } from '@domain/sprites/validateRig'
-import { SpriteBank } from '../sprites/SpriteBank'
+import { skinKey } from '@domain/skins/Skins'
+import { SpriteBank, lookKey } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
+import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
+import { CarryIcons, HomesteadLayer, bufferTexture } from '../homestead/HomesteadLayer'
+import { spriteScale } from '../spriteScale'
+import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
 const PORTRAIT_RATIO = 1.2
-/** Sprite pixels per world unit: a 40px-tall raccoon is ~1/9 of the viewport height. */
-const SPRITE_UNITS_PER_VIEW_HEIGHT = 360
-/** Screen pixels per sprite pixel at lane scale 1 on a 360-unit view. */
-const PX = 1.5
+const FADE_IN_MS = 250
 const SHEET_GAP_X = 1.2
 const SHEET_GAP_Y = 1.3
 const RESIDENT_SPECIES = 'raccoon'
-const X_FALLBACK = [0.05, 0.95] as const
+/** `?sheet=skins`: 25 species x 8 skins in cells as big as the largest rig frame. */
+const SKIN_SHEET = 'skins'
+const SKIN_CELL: [number, number] = [48, 40]
+/** `?sheet=artifacts`: every building picture (columns) in each season (rows). */
+const ARTIFACT_SHEET = 'artifacts'
+const SHEET_SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter']
+/** Grid sheets: whole-pixel scale, cells as big as the largest picture. */
+const isGridSheet = (sheet?: string): boolean => sheet === SKIN_SHEET || sheet === ARTIFACT_SHEET
+const isSheet = (sheet?: string): boolean =>
+  sheet !== undefined && (isGridSheet(sheet) || SPECIES[sheet] !== undefined)
+/** Above the forest's front layer (1,000,000), which would hide the lower cells. */
+const SHEET_DEPTH = 1_500_000
 const DEBUG_DEPTH = 10000
 const DUET_PAIR_DX = 0.05
 const DUET_COLUMNS = [0.2, 0.5, 0.8]
@@ -66,11 +100,6 @@ const WALLPAPER_THOUGHT_MS = 10 * 60 * 1000
 const AFTER_DUET_MS = 120_000
 const fmt = (v: number): string => v.toFixed(1).replace(/^0/, '')
 const VISIBLE_X = { portrait: [0.25, 0.75], landscape: [0.05, 0.95] } as const
-
-/** Sprite scale: lane scale × the short viewport side (so portrait phones get a small raccoon). */
-function spriteScale(laneScale: number, view: { width: number; height: number }): number {
-  return (laneScale * PX * Math.min(view.width, view.height)) / SPRITE_UNITS_PER_VIEW_HEIGHT
-}
 
 export class VillageScene extends Phaser.Scene {
   readonly bus = new Emitter<GameEvents>()
@@ -101,6 +130,19 @@ export class VillageScene extends Phaser.Scene {
   private ready = false
   private stillShown = false
   private laidOut = false
+  /** Economy rules: set for saved, read-only and demo villages, never for the spectator one. */
+  private rules?: EconomyRules
+  private homestead?: HomesteadLayer
+  private carryIcons?: CarryIcons
+  private visible: readonly [number, number] = VISIBLE_X.landscape
+  /** Skin set key per resident (same order as `sprites`). */
+  private skinKeys: string[] = []
+  private skinsSeen?: VillageState['home']['skins']
+  /** `restart(snap)` already put the loaded village in `sim`; the next create keeps it. */
+  private keepSim = false
+  private decor: DecorState = { mode: 'off' }
+  private decorLayer?: DecorLayer
+  private owner?: Owner
 
   constructor(private readonly deps: BootDeps) {
     super('village')
@@ -120,41 +162,50 @@ export class VillageScene extends Phaser.Scene {
     this.sheetSprites = []
     this.walkRanges.clear()
     this.profiles.clear()
+    this.visible = this.isPortrait() ? VISIBLE_X.portrait : VISIBLE_X.landscape
+    this.makeSim()
+    // A kept village draws its own forest on every load; the spectator one follows the address.
+    const seed = this.rules ? this.sim.home.seed : (deps.opts.seed ?? 0)
 
     this.ctx = computeDateContext(deps.clock.now())
-    this.sky = new SkyLayer(this, deps.opts.seed ?? 0)
-    this.forest = new ForestLayer(this, FOREST, TILES, deps.opts.seed ?? 0)
+    this.sky = new SkyLayer(this, seed)
+    this.forest = new ForestLayer(this, FOREST, TILES, seed)
     this.blender = new SkyBlender(getSky(this.ctx.skyKey), deps.blendMs)
-    this.residents = this.makeResidents()
-    for (const sp of new Set(this.residents.map((r) => r.species)))
-      this.profiles.set(sp, profileFor(SPECIES[sp]))
-    this.animKeys = this.residents.map(() => '')
+    for (const sp of new Set(this.residents.map((r) => r.species))) this.profileOf(sp)
     this.bubbles = new BubbleQueue()
     this.recentThoughts.clear()
     this.bubbleLayer = new BubbleLayer(this, this.bubbles)
-    this.indexOf = new Map(this.residents.map((r, i) => [r.id, i]))
-    this.flipLeft = this.residents.map((r) => r.facing === 'left')
-    this.offsets = this.residents.map(() => 0)
-    this.positions = this.residents.map(() => ({ x: 0, y: 0 }))
-    this.sim = createVillageState(this.residents, deps.opts.seed ?? 0)
-    this.residents = this.sim.residents
     this.env = {
       phase: this.ctx.phase,
       speed: deps.opts.speed,
-      walkRangeOf: (id) => this.walkRanges.get(id) ?? X_FALLBACK,
-      profileOf: (sp) => this.profiles.get(sp) as Profile,
+      walkRangeOf: (id) =>
+        this.walkRanges.get(id) ?? (this.rules ? joinerRange(this.rangeCtx(), id) : X_FALLBACK),
+      profileOf: (sp) => this.profileOf(sp),
       nocturnalOf: (sp) => SPECIES[sp].nocturnal ?? false,
       traitTable: BEHAVIOR_TRAITS,
     }
-    this.sprites = this.residents.map((r) => {
-      this.bank.ensure(r.species, r.variant)
-      return this.add
-        .sprite(0, 0, this.bank.textureKey(r.species, r.variant, 'idle', 0))
-        .setOrigin(0.5, 1)
-    })
-    if (deps.opts.sheet && SPECIES[deps.opts.sheet]) {
+    this.sprites = []
+    this.animKeys = []
+    this.skinKeys = []
+    this.flipLeft = []
+    this.offsets = []
+    this.positions = []
+    this.indexOf = new Map()
+    this.skinsSeen = this.sim.home.skins
+    for (const r of this.residents) this.addSprite(r, false)
+    if (this.rules) {
+      this.homestead = new HomesteadLayer(this, ARTIFACT_SPRITES, this.rules, FOREST.palettes)
+      this.carryIcons = new CarryIcons(this, UI_ICONS)
+    }
+    // Decor mode only in a saved village (spec 7: not spectator, demo or wallpaper).
+    this.decor = { mode: 'off' }
+    if (this.rules && deps.village === 'saved' && deps.mode === 'play' && this.interactive)
+      this.decorLayer = new DecorLayer(this, UI_ICONS, (tap) => this.decorTap(tap))
+    if (isSheet(deps.opts.sheet)) {
       for (const sprite of this.sprites) sprite.setVisible(false)
-      this.buildSheet(deps.opts.sheet)
+      if (deps.opts.sheet === SKIN_SHEET) this.buildSkinSheet()
+      else if (deps.opts.sheet === ARTIFACT_SHEET) this.buildArtifactSheet()
+      else this.buildSheet(deps.opts.sheet as string)
     }
     if (deps.opts.debug) {
       this.debugText = this.add
@@ -163,12 +214,6 @@ export class VillageScene extends Phaser.Scene {
         .setDepth(DEBUG_DEPTH)
     }
 
-    if (this.interactive && deps.mode === 'play') {
-      this.sprites.forEach((sprite, i) => {
-        sprite.setInteractive({ useHandCursor: true })
-        sprite.on('pointerup', () => this.thinkAloud(i, true))
-      })
-    }
     if (this.interactive && deps.mode === 'wallpaper') {
       this.time.addEvent({
         delay: WALLPAPER_THOUGHT_MS,
@@ -179,6 +224,7 @@ export class VillageScene extends Phaser.Scene {
 
     const offSeason = this.bus.on('seasonChanged', ({ to }) => deps.wind.setSeason(to))
     deps.wind.setSeason(this.ctx.season)
+    const offHome = this.bus.on('homeChanged', () => deps.session?.changed())
 
     this.applyLayout()
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshContext(false) })
@@ -195,6 +241,14 @@ export class VillageScene extends Phaser.Scene {
       this.bubbleLayer?.destroy()
       this.bubbleLayer = undefined
       this.forest.destroy()
+      this.homestead?.destroy()
+      this.carryIcons?.destroy()
+      this.decorLayer?.destroy()
+      this.decorLayer = undefined
+      this.homestead = undefined
+      this.carryIcons = undefined
+      offHome()
+      deps.session?.dispose()
       this.game.events.off(Phaser.Core.Events.RESUME, onResume)
       this.scale.off(Phaser.Scale.Events.RESIZE, onResize)
       if (this.resizeTimer) clearTimeout(this.resizeTimer)
@@ -211,13 +265,24 @@ export class VillageScene extends Phaser.Scene {
       bubbles: [],
       minds: deps.opts.debug ? this.sim.minds : undefined,
       positions: this.positions,
+      village: deps.village,
+      inventory: this.sim.home.inventory,
+      artifacts: this.sim.home.artifacts,
+      mode: this.decor.mode,
+      hit: [],
+      owner: this.owner,
+      snapshot: () => toSnapshot(this.sim, this.visible, Date.now()),
     }
+    // After makeSim (which read the store through session.initial()).
+    deps.session?.attach(this.sceneApi())
   }
 
   update(_t: number, dt: number): void {
     const { deps } = this
+    if (this.keepSim) return // a restart is queued: sprites still belong to the old village
     const still = deps.opts.still || this.showcase || this.duetMode
     const sheet = this.sheetSprites.length > 0
+    if (!sheet) this.syncResidentSprites()
 
     if (sheet) {
       this.blender.snapTo(getSky(this.ctx.skyKey))
@@ -229,7 +294,7 @@ export class VillageScene extends Phaser.Scene {
           const cue = this.duetMode ? this.stillCue(i) : undefined
           this.sprites[i].anims.stop()
           this.sprites[i].setTexture(
-            this.bank.textureKey(r.species, r.variant, cue?.anim ?? 'idle', 0),
+            this.bank.textureKey(r.species, r.variant, cue?.anim ?? 'idle', 0, this.skinKeys[i]),
           )
           if (cue) {
             const partner = this.residents[i ^ 1]
@@ -251,10 +316,16 @@ export class VillageScene extends Phaser.Scene {
     this.sky.setGroundY(this.forest.groundTop)
     this.sky.render(this.blender.current, this.ctx.moonPhase)
     if (!sheet) this.placeResidents()
+    this.syncHomestead()
+    this.syncDecor()
     this.updateDebug()
     const alive = this.syncBubbles()
 
     if (window.__rv) {
+      window.__rv.inventory = this.sim.home.inventory
+      window.__rv.artifacts = this.sim.home.artifacts
+      window.__rv.mode = this.decor.mode
+      window.__rv.owner = this.owner
       window.__rv.ctx = this.ctx
       window.__rv.residents = this.residents
       window.__rv.resident = this.residents[0]
@@ -273,7 +344,7 @@ export class VillageScene extends Phaser.Scene {
   /** True when the sim runs live (no still/showcase/sheet/duet), i.e. bubbles make sense. */
   private get interactive(): boolean {
     const o = this.deps.opts
-    return !o.still && !this.showcase && !this.duetMode && !(o.sheet && SPECIES[o.sheet])
+    return !o.still && !this.showcase && !this.duetMode && !isSheet(o.sheet)
   }
 
   private syncBubbles(): Bubble[] {
@@ -284,7 +355,7 @@ export class VillageScene extends Phaser.Scene {
       now,
       (id) => {
         const i = this.indexOf.get(id)
-        if (i === undefined) return undefined
+        if (i === undefined || this.residents[i]?.hidden) return undefined
         const sp = this.sprites[i]
         return { x: sp.x, y: sp.y, height: sp.displayHeight }
       },
@@ -293,11 +364,36 @@ export class VillageScene extends Phaser.Scene {
     return alive
   }
 
+  /**
+   * Tap on resident `i`: a thought as before; in a saved village outside decor mode also petting,
+   * which shows a heart once the thought is gone and asks the session to save.
+   */
+  private tapResident(i: number, p: Phaser.Input.Pointer): void {
+    if (this.keepSim) return // a restart is queued: index i belongs to the old village
+    // The decor button, row and slot marks lie over the residents; their taps are the layer's.
+    if (this.decorLayer?.controlAt(p.x, p.y)) return
+    const r = this.residents[i]
+    if (r && this.decor.mode !== 'off') return this.decorTap({ t: 'resident', id: r.id })
+    const shown = this.thinkAloud(i, true)
+    if (!r || !this.rules || this.deps.village !== 'saved') return
+    // pettedAt is real time, like savedAt (not the village clock, which ?at can fix).
+    const { state, got } = pet(this.sim, r.id, Date.now(), this.rules)
+    if (!got) return
+    this.setSim(state)
+    this.time.delayedCall(shown ? BUBBLE_TTL.thought : 0, () =>
+      this.bubbles.push(
+        { residentId: r.id, kind: 'icon', text: UI.icons.heart, ttlMs: BUBBLE_TTL.icon },
+        this.time.now,
+      ),
+    )
+    this.bus.emit('homeChanged', {})
+  }
+
   /** Tap (or wallpaper timer) thought for resident `i`; `mark` appends the relation mark from ui.json. */
-  private thinkAloud(i: number, mark: boolean): void {
+  private thinkAloud(i: number, mark: boolean): boolean {
     const r = this.residents[i]
     const mind = r ? this.sim.minds[r.id] : undefined
-    if (!r || !mind) return
+    if (!r || !mind) return false
     const band = bestBand(this.sim.relations.snapshot(), r.id)
     const last = [...this.sim.duetLog]
       .reverse()
@@ -319,7 +415,7 @@ export class VillageScene extends Phaser.Scene {
       recent,
       this.deps.rng,
     )
-    if (line === null) return
+    if (line === null) return false
     const tail = mark && band ? UI.relationMarks[band] : ''
     const accepted = this.bubbles.push(
       {
@@ -331,6 +427,7 @@ export class VillageScene extends Phaser.Scene {
       this.time.now,
     )
     if (accepted) this.recentThoughts.set(r.id, pushRecent(recent, line))
+    return accepted
   }
 
   private autoThought(): void {
@@ -416,12 +513,12 @@ export class VillageScene extends Phaser.Scene {
     if (duet) {
       const role = duet.a === r.id ? 'a' : 'b'
       const cue = scriptFor(duet.type, duet.step, role)
-      key = animKey(r.species, r.variant, cue.anim)
+      key = animKey(r.species, r.variant, cue.anim, this.skinKeys[i])
       const partner = this.residents[this.indexOf.get(role === 'a' ? duet.b : duet.a) ?? i]
       left = facesLeft(cue.flip, r.x, partner.x, left)
       offset = duet.type === 'sitTogether' ? sitOffset(r.x, partner.x, role) : cue.offsetX
     } else {
-      key = animKey(r.species, r.variant, spriteStateOf(r.state))
+      key = animKey(r.species, r.variant, spriteStateOf(r.state), this.skinKeys[i])
     }
     this.flipLeft[i] = left
     this.offsets[i] = offset
@@ -447,12 +544,59 @@ export class VillageScene extends Phaser.Scene {
     }
   }
 
+  /** Every species (columns) wearing each skin alone (rows), idle[0]: `?sheet=skins`. */
+  private buildSkinSheet(): void {
+    Object.keys(SPECIES).forEach((id, col) => {
+      const variant = defaultVariant(SPECIES[id])
+      Object.values(SKINS).forEach((def, row) => {
+        const set = { [def.slot]: def.id }
+        this.bank.ensure(id, variant, ['idle'], set)
+        const img = this.add
+          .image(0, 0, this.bank.textureKey(id, variant, 'idle', 0, skinKey(set)))
+          .setOrigin(0.5, 1)
+          .setData('row', row)
+          .setData('col', col)
+        this.sheetSprites.push(img)
+      })
+    })
+  }
+
+  /** Every building picture composed in each season's palette: `?sheet=artifacts`. */
+  private buildArtifactSheet(): void {
+    Object.keys(ARTIFACT_SPRITES).forEach((id, col) => {
+      SHEET_SEASONS.forEach((season, row) => {
+        const key = bufferTexture(this, `art:${id}:${season}`, () =>
+          composeArtifact(ARTIFACT_SPRITES[id], FOREST.palettes[season]),
+        )
+        const img = this.add.image(0, 0, key).setOrigin(0.5, 1)
+        this.sheetSprites.push(img.setData('row', row).setData('col', col))
+      })
+    })
+  }
+
   private placeSheet(): void {
     const view = { width: this.scale.width, height: this.scale.height }
-    const [fw, fh] = this.bank.frameSize(this.deps.opts.sheet ?? RESIDENT_SPECIES)
-    const rows = STATES.length
+    const { sheet } = this.deps.opts
+    const grid = isGridSheet(sheet)
+    const arts = Object.values(ARTIFACT_SPRITES)
+    const [fw, fh]: readonly number[] =
+      sheet === SKIN_SHEET
+        ? SKIN_CELL
+        : sheet === ARTIFACT_SHEET
+          ? [Math.max(...arts.map((a) => a.size[0])), Math.max(...arts.map((a) => a.size[1]))]
+          : this.bank.frameSize(sheet ?? RESIDENT_SPECIES)
+    const rows =
+      sheet === SKIN_SHEET
+        ? Object.keys(SKINS).length
+        : sheet === ARTIFACT_SHEET
+          ? SHEET_SEASONS.length
+          : STATES.length
     // Shrink only when the rows would overflow the view (the nine-state sheet).
-    const scale = Math.min(spriteScale(1, view), view.height / (rows * fh * SHEET_GAP_Y))
+    let scale = Math.min(spriteScale(1, view), view.height / (rows * fh * SHEET_GAP_Y))
+    if (grid) {
+      const cols = sheet === SKIN_SHEET ? Object.keys(SPECIES).length : arts.length
+      scale = Math.max(1, Math.floor(Math.min(scale, view.width / (cols * fw * SHEET_GAP_X))))
+    }
     const dx = fw * scale * SHEET_GAP_X
     const dy = fh * scale * SHEET_GAP_Y
     const top = view.height / 2 - (dy * rows) / 2 + dy
@@ -463,7 +607,7 @@ export class VillageScene extends Phaser.Scene {
       img
         .setScale(scale)
         .setPosition(view.width / 2 + (col - (count - 1) / 2) * dx, top + row * dy)
-        .setDepth(10)
+        .setDepth(SHEET_DEPTH)
     }
   }
 
@@ -483,6 +627,7 @@ export class VillageScene extends Phaser.Scene {
         .setScale(spriteScale(scale, view) * r.scale)
         .setFlipX(this.flipLeft[i])
         .setDepth(r.lane * 1000 + py)
+        .setVisible(!r.hidden)
     }
   }
 
@@ -503,25 +648,52 @@ export class VillageScene extends Phaser.Scene {
     return this.scale.width / this.scale.height < PORTRAIT_RATIO
   }
 
-  private makeResidents(): Resident[] {
-    const { opts } = this.deps
-    const bodyScaleOf = (id: string, v: string): number => resolveVariant(SPECIES[id], v).bodyScale
-    if (this.duetMode) return this.duetResidents()
-    if (!this.showcase) {
-      return createVillage({
-        seed: opts.seed ?? 0,
-        n: opts.n,
-        species: SPECIES,
-        variantsOf: (_id, sp) => allVariants(sp),
-        bodyScaleOf,
-        halfWidthOf: (id, scale, lane) => {
-          const view = { width: this.scale.width, height: this.scale.height }
-          const display = spriteScale(LANES[lane].scale, view) * scale
-          return ((this.bank.frameSize(id)[0] / 2) * display) / view.width
-        },
-        range: this.spawnRange(),
-      })
+  /** The village data: a restart's loaded village, the duet/showcase stills, or `makeVillage`. */
+  private makeSim(): void {
+    const seed = this.deps.opts.seed ?? 0
+    let state: VillageState
+    if (this.keepSim) {
+      state = this.sim
+      this.rules = this.deps.rules
+    } else if (this.duetMode || this.showcase) {
+      state = createVillageState(
+        this.duetMode ? this.duetResidents() : this.showcaseResidents(),
+        seed,
+      )
+      this.rules = undefined
+    } else {
+      const made = makeVillage(this.deps, { visible: this.visible, input: this.villageInput() })
+      state = made.state
+      this.rules = made.rules
     }
+    this.keepSim = false
+    this.setSim(state)
+  }
+
+  private setSim(state: VillageState): void {
+    this.sim = state
+    this.residents = state.residents
+  }
+
+  private villageInput(): VillageInput {
+    const { opts } = this.deps
+    return {
+      seed: opts.seed ?? 0,
+      n: opts.n,
+      species: SPECIES,
+      variantsOf: (_id, sp) => allVariants(sp),
+      bodyScaleOf: (id, v) => resolveVariant(SPECIES[id], v).bodyScale,
+      halfWidthOf: (id, scale, lane) => {
+        const view = { width: this.scale.width, height: this.scale.height }
+        const display = spriteScale(LANES[lane].scale, view) * scale
+        return ((this.bank.frameSize(id)[0] / 2) * display) / view.width
+      },
+      range: this.spawnRange(),
+    }
+  }
+
+  private showcaseResidents(): Resident[] {
+    const bodyScaleOf = (id: string, v: string): number => resolveVariant(SPECIES[id], v).bodyScale
     return showcaseLayout(SPECIES).map(({ id, lane, x }) => {
       const variant = defaultVariant(SPECIES[id])
       return createResident(id, x, {
@@ -570,14 +742,17 @@ export class VillageScene extends Phaser.Scene {
     const w = this.scale.width
     const h = this.scale.height
     const portrait = this.isPortrait()
-    const view = { width: w, height: h }
-    // Only a spawn over the full width needs remapping into the visible range.
-    const remap = !this.laidOut && !portrait
+    // Only a spectator spawn over the full width needs remapping; a loaded village is clamped.
+    const remap = !this.laidOut && !portrait && this.deps.village === 'spectator'
     const visible = portrait ? VISIBLE_X.portrait : VISIBLE_X.landscape
+    this.visible = visible
+    if (this.rules) {
+      this.env.rules = this.rules
+      this.env.slotX = (i) => slotX(i, visible)
+      this.env.stashX = stashX(visible)
+    }
     this.residents = this.residents.map((r) => {
-      const displayScale = spriteScale(LANES[r.lane].scale, view) * r.scale
-      const halfSpriteFrac = ((this.bank.frameSize(r.species)[0] / 2) * displayScale) / w
-      const range = walkRangeFor(visible, halfSpriteFrac)
+      const range = this.rangeFor(r.species, r.lane, r.scale)
       this.walkRanges.set(r.id, range)
       if (this.showcase || this.duetMode) return r
       const x = remap ? remapX(r.x, X_FALLBACK, range) : clampX(r.x, range)
@@ -595,6 +770,167 @@ export class VillageScene extends Phaser.Scene {
     const viewRect = { x: w / 2 - vw / 2, y: cy - vh / 2, width: vw, height: vh }
     this.sky.resize(w, h, viewRect)
     this.forest.resize(w, h, viewRect)
+  }
+
+  private rangeCtx(): RangeCtx {
+    return {
+      view: { width: this.scale.width, height: this.scale.height },
+      visible: this.visible,
+      frameWidth: (species) => this.bank.frameSize(species)[0],
+      homestead: this.rules !== undefined,
+    }
+  }
+
+  private rangeFor(species: string, lane: 0 | 1 | 2, scale: number): readonly [number, number] {
+    return walkRange(this.rangeCtx(), species, lane, scale)
+  }
+
+  private profileOf(species: string): Profile {
+    let p = this.profiles.get(species)
+    if (!p) {
+      p = profileFor(SPECIES[species])
+      this.profiles.set(species, p)
+    }
+    return p
+  }
+
+  /** Sprite for resident `r` at the end of the lists; `fade`: a newcomer (invite) fades in. */
+  private addSprite(r: Resident, fade: boolean): void {
+    const i = this.sprites.length
+    const set = this.sim.home.skins[r.id]
+    const skin = skinKey(set)
+    this.bank.ensure(r.species, r.variant, STATES, set)
+    const sprite = this.add
+      .sprite(0, 0, this.bank.textureKey(r.species, r.variant, 'idle', 0, skin))
+      .setOrigin(0.5, 1)
+    this.sprites.push(sprite)
+    this.skinKeys.push(skin)
+    this.animKeys.push('')
+    this.flipLeft.push(r.facing === 'left')
+    this.offsets.push(0)
+    this.positions.push({ x: 0, y: 0 })
+    this.indexOf.set(r.id, i)
+    if (this.interactive && this.deps.mode === 'play') {
+      sprite.setInteractive({ useHandCursor: true })
+      sprite.on('pointerup', (p: Phaser.Input.Pointer) => this.tapResident(i, p))
+    }
+    if (!fade) return
+    sprite.setAlpha(0)
+    this.tweens.add({ targets: sprite, alpha: 1, duration: FADE_IN_MS })
+    this.bubbles.push(
+      { residentId: r.id, kind: 'icon', text: UI.icons.question, ttlMs: BUBBLE_TTL.icon },
+      this.time.now,
+    )
+  }
+
+  /** Follows the village: sprites for invited residents, new looks when skins change. */
+  private syncResidentSprites(): void {
+    while (this.sprites.length < this.residents.length) {
+      const r = this.residents[this.sprites.length]
+      this.walkRanges.set(r.id, this.rangeFor(r.species, r.lane, r.scale))
+      this.addSprite(r, true)
+    }
+    const skins = this.sim.home.skins
+    if (skins === this.skinsSeen) return
+    this.skinsSeen = skins
+    const worn = new Set<string>()
+    this.residents.forEach((r, i) => {
+      const set = skins[r.id]
+      const skin = skinKey(set)
+      worn.add(lookKey(r.species, r.variant, skin))
+      if (skin === this.skinKeys[i]) return
+      this.bank.ensure(r.species, r.variant, STATES, set)
+      this.skinKeys[i] = skin
+      this.animKeys[i] = ''
+      this.pose(i)
+    })
+    this.stillShown = false
+    // Only after every sprite plays its new look, so no sprite is left on a freed texture.
+    this.bank.releaseUnused(worn)
+  }
+
+  /** Buildings, stash and carried loads; nothing without rules (the spectator village). */
+  private syncHomestead(): void {
+    if (!this.homestead) return
+    const { home } = this.sim
+    this.homestead.sync({
+      home,
+      visible: this.visible,
+      view: { width: this.scale.width, height: this.scale.height },
+      season: this.ctx.season,
+      phase: this.ctx.phase,
+      sleepers: sleeperSlots(this.residents),
+      stash: stashShown(home.inventory, this.residents),
+      sleepy: UI.icons.sleepy,
+    })
+    this.carryIcons?.sync(this.residents, (i) => this.sprites[i])
+  }
+
+  private actionCtx(rules: EconomyRules): ActionCtx {
+    return { rules, join: this.villageInput(), env: this.env, skins: SKINS }
+  }
+
+  /** A decor tap: the menu reducer, then the action on the village (saved when it changed). */
+  private decorTap(tap: DecorTap): void {
+    if (!this.rules) return
+    const ctx = this.actionCtx(this.rules)
+    const { state, action } = decorReduce(this.decor, tap, menuItems(this.decor, this.sim, ctx))
+    this.decor = state
+    if (!action) return
+    const next = applyAction(this.sim, action, ctx)
+    if (next === this.sim) return
+    this.setSim(next)
+    this.bus.emit('homeChanged', {})
+  }
+
+  /** Button, slot marks, counters and menu row; their boxes go to `__rv.hit`. */
+  private syncDecor(): void {
+    const { decorLayer: layer, homestead, rules } = this
+    if (!layer || !homestead || !rules) return
+    // Another tab took the save: no button, and decor mode ends.
+    const enabled = this.owner?.decor ?? true
+    if (!enabled) this.decor = { mode: 'off' }
+    const isKind = (k: string): k is ArtifactKind =>
+      (ARTIFACT_KINDS as readonly string[]).includes(k)
+    const hit = layer.sync({
+      state: this.decor,
+      items: menuItems(this.decor, this.sim, this.actionCtx(rules)),
+      inventory: this.sim.home.inventory,
+      slots: decorSlots(this, this.sim.home, this.visible, (at) => homestead.boundsOf(at)),
+      enabled,
+      iconKeyOf: (key) =>
+        decorIconKey(this, key, {
+          art: (k) =>
+            isKind(k)
+              ? homestead.texture(rules.artifacts[k].sprites[0], this.ctx.season)
+              : undefined,
+          skins: SKINS,
+          icons: UI_ICONS,
+        }),
+    })
+    if (window.__rv) window.__rv.hit = hit
+  }
+
+  /** What the session drives: save, follow another tab, time-away reward, owner flags. */
+  private sceneApi(): SceneApi {
+    return {
+      snapshot: (savedAt) => toSnapshot(this.sim, this.visible, savedAt),
+      restart: (snap) => {
+        // The state changes now, so a reward or save right after this call sees the new village.
+        this.setSim(fromSnapshot(snap, this.visible))
+        if (this.keepSim) return // one restart is already queued; it will build this newer village
+        this.keepSim = true
+        this.scene.restart()
+      },
+      reward: (elapsedMs) => {
+        if (!this.rules) return
+        const { state, reward } = applyOffline(this.sim, elapsedMs, this.rules, this.deps.rng)
+        this.setSim(startCarry(state, reward, this.env, this.rules))
+      },
+      setOwner: (o) => {
+        this.owner = o
+      },
+    }
   }
 
   private updateDebug(): void {

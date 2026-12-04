@@ -48,6 +48,12 @@ describe('Needs', () => {
     expect(fast.sleepy).toBeCloseTo(base.sleepy, 9)
   })
 
+  it('advanceNeeds ignores negative and NaN time', () => {
+    const v = n({ hunger: 0.4, sleepy: 0.3, bored: 0.2, lonely: 0.1 })
+    expect(advanceNeeds(v, -5, {})).toEqual(v)
+    expect(advanceNeeds(v, NaN, {})).toEqual(v)
+  })
+
   it('relieve clamps at 0', () => {
     const v = relieve(n({ hunger: 0.3, bored: 0.5 }), { hunger: 0.5, bored: 0.2 })
     expect(v.hunger).toBe(0)

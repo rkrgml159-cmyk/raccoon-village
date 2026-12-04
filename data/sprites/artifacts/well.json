@@ -1,0 +1,33 @@
+{
+  "id": "well",
+  "size": [22, 20],
+  "ground": 19,
+  "fixed": {
+    "M": "#3b4046",
+    "W": "#2f5a70",
+    "m": "#737b82",
+    "w": "#7fb0c4"
+  },
+  "rows": [
+    "..........tt..........",
+    "........ttKKtt........",
+    "......ttKKkkKKtt......",
+    "....ttKKkkKKkkKKtt....",
+    "..tttttttttttttttttt..",
+    "..GTt.G...G..g..G.T...",
+    "...TMMMMMMMMMMMMMMm...",
+    "...Tt......t......Tm..",
+    "...Tt......t......T...",
+    "...Tt......t......T...",
+    "...Tt....mMMMm....T...",
+    "...Tt.....MmM.....T...",
+    "..GGGGGGGGGGGGGGGGGG..",
+    "..gRWWWwWWWWWwWWWWRR..",
+    "..rrrrrrrrrrrrrrrrrr..",
+    "..RRRrRRRRrRRRRrRRRV..",
+    "..VRRrRRRRrRRRRrRRRV..",
+    "..rrrrrrrrrrrrrrrrrr..",
+    "..RrRRRRrRRRRrRRRRrR..",
+    "..RrRgRRrgRRRgRRRgrR.."
+  ]
+}

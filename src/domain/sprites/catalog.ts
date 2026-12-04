@@ -4,6 +4,12 @@ import traitsJson from '../../../data/behavior/traits.json'
 import thoughtsJson from '../../../data/dialogue/thoughts.json'
 import forbiddenJson from '../../../data/dialogue/forbidden.json'
 import uiJson from '../../../data/ui.json'
+import economyJson from '../../../data/economy.json'
+import artifactsJson from '../../../data/artifacts.json'
+import { validateRules } from '../economy/Rules'
+import { validateArtifactSprite, type ArtifactSprite } from '../homestead/ArtifactSprite'
+import { validateIcon, type IconDef } from './Icon'
+import { validateSkin, type SkinDef } from '../skins/Skins'
 import { validateThoughts } from '../speech/Thoughts'
 import { validateTraitTable, type TraitTable } from '../mind/Traits'
 import type { PartDef, RigDef, SceneDef, SpeciesDef, TileDef } from './types'
@@ -51,3 +57,31 @@ export const UI = uiJson as {
   icons: Record<string, string>
   relationMarks: Record<string, string>
 }
+
+export const ECONOMY = validateRules(economyJson, artifactsJson)
+
+export const ARTIFACT_DEFS = ECONOMY.artifacts
+
+function validatedAll<T>(
+  modules: Record<string, unknown>,
+  validate: (d: unknown) => T,
+): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [name, def] of Object.entries(byBasename(modules))) out[name] = validate(def)
+  return out
+}
+
+export const ARTIFACT_SPRITES: Record<string, ArtifactSprite> = validatedAll(
+  import.meta.glob('../../../data/sprites/artifacts/*.json', { eager: true, import: 'default' }),
+  validateArtifactSprite,
+)
+
+export const UI_ICONS: Record<string, IconDef> = validatedAll(
+  import.meta.glob('../../../data/sprites/ui/*.json', { eager: true, import: 'default' }),
+  validateIcon,
+)
+
+export const SKINS: Record<string, SkinDef> = validatedAll(
+  import.meta.glob('../../../data/sprites/skins/*.json', { eager: true, import: 'default' }),
+  (d) => validateSkin(d, RIGS),
+)

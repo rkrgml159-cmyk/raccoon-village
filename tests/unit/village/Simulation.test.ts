@@ -244,7 +244,17 @@ describe('Simulation', () => {
     setNeeds(s, 'a', { hunger: 0.79 })
     const r = stepVillage(s, 1500, env(), () => 0.5)
     const order = r.events.map((e) => e.kind)
-    const rank = { duetStart: 0, duetStep: 0, speak: 0, duetEnd: 0, state: 1, icon: 2 } as const
+    const rank = {
+      duetStart: 0,
+      duetStep: 0,
+      speak: 0,
+      duetEnd: 0,
+      state: 1,
+      gain: 1,
+      deliver: 1,
+      join: 1,
+      icon: 2,
+    } as const
     const ranks = order.map((k) => rank[k])
     expect(ranks).toEqual([...ranks].sort((x, y) => x - y))
     expect(order).toContain('state')
