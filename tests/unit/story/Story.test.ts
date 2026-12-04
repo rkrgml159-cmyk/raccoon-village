@@ -13,6 +13,7 @@ import type { SimEnv } from '@domain/village/Simulation'
 import { stepVillage } from '@domain/village/Simulation'
 import { createHomeVillage, type JoinInput } from '@domain/village/Joining'
 import { mulberry32 } from '@domain/rng'
+import { bookLayout } from '@domain/story/BookLayout'
 import {
   CH3_AFTER_MS,
   addRelic,
@@ -20,6 +21,7 @@ import {
   deriveStory,
   ensureStory,
   growth,
+  markSeen,
   type StoryClock,
   type StoryState,
 } from '@domain/story/Story'
@@ -178,5 +180,23 @@ describe('addRelic / ensureStory / stepVillage', () => {
     expect(stepVillage(v, 16, ENV, mulberry32(1)).state.story).toBe(v.story)
     const bare = createHomeVillage(3, JOIN_INPUT, R)
     expect('story' in stepVillage(bare, 16, ENV, mulberry32(1)).state).toBe(false)
+  })
+  it('a relic found while the book is open is shown and stays seen (Review Focus 3)', () => {
+    const v0 = ensureStory(createHomeVillage(3, JOIN_INPUT, R), W)
+    const open = { ...v0, story: { ...v0.story!, unseen: 0 } }
+    const found = { ...open, story: addRelic(open.story!, 'coin') }
+    expect(found.story!.unseen).toBe(1)
+    const seen = markSeen(found)
+    expect(seen.story!.unseen).toBe(0)
+    expect(markSeen(seen)).toBe(seen)
+    const bare = createHomeVillage(3, JOIN_INPUT, R)
+    expect(markSeen(bare)).toBe(bare)
+    expect(
+      bookLayout(
+        { width: 1920, height: 1080 },
+        RELICS.map((r) => r.id),
+        new Set(seen.story!.relics),
+      ).cells.map((c) => c.key),
+    ).toContain('relic:coin')
   })
 })

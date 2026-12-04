@@ -17,11 +17,14 @@ import {
   type MenuItem,
 } from '@domain/homestead/DecorMenu'
 import { artifactAt, type Homestead } from '@domain/homestead/Homestead'
+import { bookBox, bookHits, type BookLayout } from '@domain/story/BookLayout'
+import type { RelicText } from '@domain/story/RelicData'
 import { SLOT_COLS, SLOT_LANES, sameSlot, slotX, type SlotRef } from '@domain/homestead/Slots'
 import type { SkinDef } from '@domain/skins/Skins'
 import { composeIcon, type IconDef } from '@domain/sprites/Icon'
 import { LANES } from '@domain/village/Lanes'
 import { bufferTexture } from '../homestead/HomesteadLayer'
+import { RelicBook } from './RelicBook'
 
 /** Above the bubbles (2,000,000): the controls must stay readable. */
 const DEPTH = 3_000_000
@@ -39,6 +42,9 @@ const PANEL_ALPHA = 0.6
 const WORN = 0xf4efe4
 const RADIUS = 6
 const MAX_COUNT = 10 ** COUNTER_DIGITS - 1
+/** The dot on the book button while a relic is still unseen. */
+const DOT = 0xe0505a
+const DOT_R = 5
 
 type Rect = { x: number; y: number; w: number; h: number }
 const bottom = (b: Rect): number => b.y + b.h
@@ -61,6 +67,11 @@ export interface DecorView {
   enabled: boolean
   /** Texture key of the picture shown for a menu item. */
   iconKeyOf: (itemKey: string) => string
+  /** The codex, in a village with a story: its button, and its contents while it is open. */
+  book?: {
+    unseen: boolean
+    open?: { layout: BookLayout; chapter: string; text?: RelicText; found: ReadonlySet<string> }
+  }
 }
 
 /** World point to screen pixels through the main camera. */
@@ -130,15 +141,23 @@ export class DecorLayer {
   private readonly root: Phaser.GameObjects.Container
   private readonly marks: Phaser.GameObjects.Image[] = []
   private readonly button: Phaser.GameObjects.Image
+  private readonly bookButton: Phaser.GameObjects.Image
+  private readonly dot: Phaser.GameObjects.Arc
+  private readonly relicBook: RelicBook
   private counters?: Phaser.GameObjects.Container
   private row?: Phaser.GameObjects.Container
   private counterSig = ''
   private rowSig = ''
   private rowState = ''
   private boxes: Box[] = []
-  /** `boxes[0, controls)` are the button, the row and the empty-slot marks; then buildings. */
+  /**
+   * `boxes[0, controls)` are the button, the book button, the row and the empty-slot marks; then
+   * buildings. While the codex is open every box is a control (`bookHits`).
+   */
   private controls = 0
   private enabled = false
+  /** The codex is open: it takes every tap. */
+  private reading = false
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -148,14 +167,22 @@ export class DecorLayer {
     this.root = scene.add.container(0, 0).setDepth(DEPTH).setVisible(false)
     this.button = scene.add.image(0, 0, this.icon('button-leaf')).setOrigin(0, 0)
     this.button.setScale(BUTTON_PX)
-    this.root.add(this.button)
+    this.relicBook = new RelicBook(scene, icons)
+    this.bookButton = scene.add.image(0, 0, this.icon('book')).setOrigin(0, 0).setScale(BUTTON_PX)
+    this.dot = scene.add.circle(0, 0, DOT_R, DOT)
+    // The book's panel under both buttons (a small phone may put the panel under them).
+    this.root.add([this.relicBook.root, this.bookButton, this.dot, this.button])
     scene.input.on(Phaser.Input.Events.POINTER_UP, this.onUp, this)
     scene.input.keyboard?.on('keydown-ESC', this.onEsc, this)
   }
 
-  /** True when (x, y) is on the button, the menu row or a slot mark (they hide residents). */
+  /**
+   * True when (x, y) is on the button, the book button, the menu row or a slot mark (they hide
+   * residents), and anywhere while the codex is open.
+   */
   controlAt(x: number, y: number): boolean {
-    return this.enabled && hitAt(this.boxes.slice(0, this.controls), x, y) !== undefined
+    if (!this.enabled) return false
+    return this.reading || hitAt(this.boxes.slice(0, this.controls), x, y) !== undefined
   }
 
   sync(v: DecorView): Box[] {
@@ -169,32 +196,53 @@ export class DecorLayer {
     if (!v.enabled) {
       this.boxes = []
       this.controls = 0
+      this.reading = false
       return []
     }
     const view = { width: this.scene.scale.width, height: this.scene.scale.height }
     const on = v.state.mode !== 'off'
     const button = buttonBox(view)
     this.button.setPosition(button.x, button.y)
-    this.syncMarks(v, on, button)
-    this.syncCounters(v.inventory, view, on)
+    const book = on && v.book ? bookBox(view) : undefined
+    this.bookButton.setVisible(book !== undefined)
+    this.dot.setVisible(book !== undefined && v.book!.unseen)
+    if (book) {
+      this.bookButton.setPosition(book.x, book.y)
+      this.dot.setPosition(book.x + book.w, book.y)
+    }
+    const open = v.state.mode === 'book' ? v.book?.open : undefined
+    this.reading = open !== undefined
+    const pick = v.state.mode === 'book' ? v.state.pick : undefined
+    this.relicBook.sync(open && { ...open, pick })
+    // The open codex hides the slot marks and the counters (it has no row) and takes every tap.
+    this.syncMarks(v, on && !open, button, book)
+    this.syncCounters(v.inventory, view, on && !open)
     const row = layoutRow(
       v.items.map((i) => i.key),
       view,
       button,
     ).map((b) => ({ ...b, key: `item:${b.key}` }))
     this.syncRow(v, row)
-    const world = on ? this.worldBoxes(v.slots, button) : []
+    if (open) {
+      const ids = open.layout.cells.map((c) => c.key.slice(c.key.indexOf(':') + 1))
+      this.boxes = bookHits(view, ids, open.found)
+      this.controls = this.boxes.length
+      return this.boxes
+    }
+    const world = on ? this.worldBoxes(v.slots, button, book) : []
     // The marks are drawn over the residents: a tap on one is the slot's, whoever stands there.
     const marks = world.filter((b) => b.key.startsWith('slot:'))
     const buildings = world.filter((b) => !b.key.startsWith('slot:'))
-    this.boxes = [button, ...row, ...marks, ...buildings]
-    this.controls = 1 + row.length + marks.length
+    const lead = book ? [button, book] : [button]
+    this.boxes = [...lead, ...row, ...marks, ...buildings]
+    this.controls = lead.length + row.length + marks.length
     return this.boxes
   }
 
   destroy(): void {
     this.scene.input.off(Phaser.Input.Events.POINTER_UP, this.onUp, this)
     this.scene.input.keyboard?.off('keydown-ESC', this.onEsc, this)
+    this.relicBook.destroy()
     this.root.destroy()
   }
 
@@ -202,8 +250,8 @@ export class DecorLayer {
     if (!this.enabled) return
     const control = hitAt(this.boxes.slice(0, this.controls), pointer.x, pointer.y)
     if (control) return this.onTap(tapOf(control.key))
-    // A resident took this tap (its own handler runs first).
-    if (over.length > 0) return
+    // A resident took this tap (its own handler runs first), unless the codex is open.
+    if (over.length > 0 && !this.reading) return
     const hit = hitAt(this.boxes.slice(this.controls), pointer.x, pointer.y)
     this.onTap(hit ? tapOf(hit.key) : { t: 'outside' })
   }
@@ -214,9 +262,9 @@ export class DecorLayer {
 
   /**
    * Slots and buildings in drawing order front to back (front lane first; in a lane the right one,
-   * drawn over its left neighbour), clear of the button.
+   * drawn over its left neighbour), clear of the button and the book button.
    */
-  private worldBoxes(slots: DecorSlot[], button: Box): Box[] {
+  private worldBoxes(slots: DecorSlot[], button: Box, book: Box | undefined): Box[] {
     return [...slots]
       .sort((a, b) => b.at.lane - a.at.lane || b.at.i - a.at.i)
       .map((s) =>
@@ -227,10 +275,15 @@ export class DecorLayer {
           s.empty ? undefined : s.bounds,
         ),
       )
-      .map((b) => clearOf(b, button))
+      .map((b) => this.clear(b, button, book))
   }
 
-  private syncMarks(v: DecorView, on: boolean, button: Box): void {
+  private clear(b: Box, button: Box, book: Box | undefined): Box {
+    const c = clearOf(b, button)
+    return book ? clearOf(c, book) : c
+  }
+
+  private syncMarks(v: DecorView, on: boolean, button: Box, book: Box | undefined): void {
     const chosen = 'at' in v.state ? v.state.at : undefined
     v.slots.forEach((s, n) => {
       let mark = this.marks[n]
@@ -242,8 +295,8 @@ export class DecorLayer {
       const lit = chosen !== undefined && sameSlot(chosen, s.at)
       mark
         .setVisible(on && s.empty)
-        // A slot under the button shows its mark (and tap area) just above the button.
-        .setPosition(s.x, Math.min(s.y, bottom(clearOf(slotBox('', s.x, s.y), button))))
+        // A slot under a button shows its mark (and tap area) just above that button.
+        .setPosition(s.x, Math.min(s.y, bottom(this.clear(slotBox('', s.x, s.y), button, book))))
         .setScale(SLOT_PX)
         .setAlpha(lit ? 1 : SLOT_ALPHA)
     })

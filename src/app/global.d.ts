@@ -43,6 +43,8 @@ declare global {
       caption?: string
       /** The newcomer the village stands still for, during a hush. */
       hush?: string
+      /** The open codex and the relic picked in it (decor mode `book` only). */
+      book?: { pick?: string }
       /** The village as it would be saved now. */
       snapshot(): VillageSnapshot
     }

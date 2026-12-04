@@ -50,6 +50,7 @@ import {
   FOREST,
   PARTS,
   RELICS,
+  RELIC_TEXT,
   RIGS,
   SKINS,
   SPECIES,
@@ -62,13 +63,15 @@ import {
 import { STATES } from '@domain/sprites/validateRig'
 import { skinKey } from '@domain/skins/Skins'
 import { isHushed } from '@domain/story/Hush'
+import { bookLayout } from '@domain/story/BookLayout'
+import { markSeen } from '@domain/story/Story'
 import { settleAction, tickStory, type StoryEvent } from '@domain/story/StoryActions'
 import { SpriteBank, lookKey } from '../sprites/SpriteBank'
 import { SkyLayer } from '../sky/SkyLayer'
 import { ForestLayer } from '../background/ForestLayer'
 import { BubbleLayer } from '../ui/BubbleLayer'
 import { ChapterCaption } from '../ui/ChapterCaption'
-import { DecorLayer, decorIconKey, decorSlots } from '../ui/DecorLayer'
+import { DecorLayer, decorIconKey, decorSlots, type DecorView } from '../ui/DecorLayer'
 import { CarryIcons, HomesteadLayer, bufferTexture } from '../homestead/HomesteadLayer'
 import { spriteScale } from '../spriteScale'
 import {
@@ -371,6 +374,7 @@ export class VillageScene extends Phaser.Scene {
       }
       window.__rv.caption = caption
       window.__rv.hush = hush?.id
+      window.__rv.book = this.decor.mode === 'book' ? { pick: this.decor.pick } : undefined
       if (!this.ready) {
         this.ready = true
         window.__rv.ready = true
@@ -1002,6 +1006,14 @@ export class VillageScene extends Phaser.Scene {
     // Another tab took the save: no button, and decor mode ends.
     const enabled = this.owner?.decor ?? true
     if (!enabled) this.decor = { mode: 'off' }
+    // While the codex is open, a relic found meanwhile is seen at once (spec 8).
+    if (this.decor.mode === 'book') {
+      const seen = markSeen(this.sim)
+      if (seen !== this.sim) {
+        this.setSim(seen)
+        this.bus.emit('homeChanged', {})
+      }
+    }
     const isKind = (k: string): k is ArtifactKind =>
       (ARTIFACT_KINDS as readonly string[]).includes(k)
     const hit = layer.sync({
@@ -1019,8 +1031,32 @@ export class VillageScene extends Phaser.Scene {
           skins: SKINS,
           icons: UI_ICONS,
         }),
+      book: this.bookView(),
     })
     if (window.__rv) window.__rv.hit = hit
+  }
+
+  /** The codex for the decor screen: only where the story runs; its contents while it is open. */
+  private bookView(): DecorView['book'] {
+    const { story } = this.sim
+    if (!this.storyLive || !story) return undefined
+    const d = this.decor
+    if (d.mode !== 'book') return { unseen: story.unseen > 0 }
+    const found = new Set(story.relics)
+    const view = { width: this.scale.width, height: this.scale.height }
+    return {
+      unseen: story.unseen > 0,
+      open: {
+        layout: bookLayout(
+          view,
+          RELICS.map((r) => r.id),
+          found,
+        ),
+        chapter: STORY_TEXT.chapters[story.chapter],
+        text: d.pick === undefined ? undefined : RELIC_TEXT[d.pick],
+        found,
+      },
+    }
   }
 
   /** What the session drives: save, follow another tab, time-away reward, owner flags. */

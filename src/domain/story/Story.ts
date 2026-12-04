@@ -84,6 +84,12 @@ export function deriveStory(
   return advanceChapter(s1, home, clock)
 }
 
+/** The codex was looked at: no relic left unseen; the same object when there was none. */
+export function markSeen(state: VillageState): VillageState {
+  const { story } = state
+  return story && story.unseen > 0 ? { ...state, story: { ...story, unseen: 0 } } : state
+}
+
 export function ensureStory(state: VillageState, clock: StoryClock): VillageState {
   return state.story ? state : { ...state, story: deriveStory(state.home, state.residents, clock) }
 }
