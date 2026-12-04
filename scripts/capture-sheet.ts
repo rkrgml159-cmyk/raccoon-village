@@ -1,4 +1,8 @@
-import { mkdirSync } from 'node:fs'
+/**
+ * `npm run capture:sheet -- --relics`: captures/relics.png, the book with all 17 relics found.
+ * `npm run capture:sheet -- --book`: captures/book-desktop.png, book-mobile.png, 5 found, coin picked.
+ */
+import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import type { ChildProcess } from 'node:child_process'
 import type { Browser, Page } from '@playwright/test'
@@ -135,12 +139,62 @@ async function shootDecorOn(
   await ctx.close()
 }
 
+const RELICS = (
+  JSON.parse(readFileSync(resolve('data/story/relics.json'), 'utf8')) as { id: string }[]
+).map((r) => r.id)
+
+/**
+ * `--relics` / `--book`: the demo village as a save with `story` on it, loaded at `/` with the test
+ * clock, then leaf button and book button; `pick` taps one relic. No chapter may advance on load
+ * (17 relics is chapter 4; fewer stays chapter 3), so no chapter name is in the shot.
+ */
+async function shootBook(
+  browser: Browser,
+  base: string,
+  file: string,
+  view: { width: number; height: number },
+  story: { chapter: number; relics: string[] },
+  pick?: string,
+): Promise<void> {
+  const ctx = await browser.newContext({ viewport: view, deviceScaleFactor: 1 })
+  await ctx.addInitScript(`window.__rvTest = { at: ${JSON.stringify(AT)} }`)
+  const page = await ctx.newPage()
+  await ready(page, `${base}?demo=full&seed=1&at=${encodeURIComponent(AT)}`)
+  const full = {
+    ...story,
+    ch2At: Date.parse(AT),
+    ch2Season: 'spring',
+    firsts: { beast: true, human: true },
+    unseen: 0,
+  }
+  const raw = await rv<string>(
+    page,
+    `(() => { const s = rv.snapshot(); return JSON.stringify(Object.assign(s, { story: Object.assign(${JSON.stringify(full)}, { peak: s.artifacts.reduce((n, a) => n + (a.stage ?? 1), 0) }) })) })()`,
+  )
+  await page.evaluate(`localStorage.setItem('rv.village', ${JSON.stringify(raw)})`)
+  await ready(page, base)
+  await until(page, 'book', () => tapKey(page, 'book'))
+  if (pick) {
+    await tapKey(page, `relic:${pick}`)
+    await page.waitForFunction(`window.__rv.book?.pick === ${JSON.stringify(pick)}`)
+  }
+  await page.waitForTimeout(400) // the book fades in
+  const shown = await rv<[number, string | undefined]>(page, '[rv.story.chapter, rv.caption]')
+  if (shown[0] !== story.chapter || shown[1] !== undefined)
+    throw new Error(`chapter ${shown[0]}, caption ${shown[1]}: the save advanced on load`)
+  await page.screenshot({ path: file })
+  console.log(file)
+  await ctx.close()
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   const skins = process.argv.includes('--skins')
   const artifacts = process.argv.includes('--artifacts')
   const demo = process.argv.includes('--demo')
   const decor = process.argv.includes('--decor')
+  const relics = process.argv.includes('--relics')
+  const book = process.argv.includes('--book')
   const outDir = resolve(args.out ?? 'captures')
   mkdirSync(outDir, { recursive: true })
   let server: ChildProcess | undefined
@@ -174,6 +228,22 @@ async function main(): Promise<void> {
         }
       } else if (decor) {
         await shootDecor(browser, base, outDir)
+      } else if (relics) {
+        await shootBook(browser, base, join(outDir, 'relics.png'), VIEWS.desktop, {
+          chapter: 4,
+          relics: RELICS,
+        })
+      } else if (book) {
+        const found = ['rusty-spoon', 'calendar', 'coin', 'keys', 'umbrella']
+        for (const [name, view] of Object.entries(VIEWS))
+          await shootBook(
+            browser,
+            base,
+            join(outDir, `book-${name}.png`),
+            view,
+            { chapter: 3, relics: found },
+            'coin',
+          )
       } else if (artifacts) {
         // 14 pictures x 4 seasons at a whole-pixel scale.
         const wide = await browser.newContext({

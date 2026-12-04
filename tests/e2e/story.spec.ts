@@ -3,15 +3,18 @@ import story from '../../data/dialogue/story.json' with { type: 'json' }
 import ui from '../../data/ui.json' with { type: 'json' }
 import {
   ROOT,
+  demoSave,
   hitKeys,
   mode,
   open,
   openAt,
   overlap,
+  putSave,
   richVillage,
   stored,
   tap,
   tapSlot,
+  tapWorld,
 } from './helpers'
 
 test('a first den: chapter 1, its name for 4 s, the spoon, a sparkle, kept after reload', async ({
@@ -107,4 +110,72 @@ test('the book button never covers a slot, a building or the menu row', async ({
   const others = hit.filter((h) => /^(slot|artifact|item):/.test(h.key) || h.key === 'button')
   expect(others.filter((h) => /^(slot|artifact):/.test(h.key))).toHaveLength(15)
   for (const o of others) expect(overlap(book, o), o.key).toBe(false)
+})
+
+test('an M2c save without a story opens as chapter 2 with the spoon unseen; the book clears its buildings', async ({
+  page,
+}) => {
+  const raw = await demoSave(page) // the demo village (spectator, `?demo=full&at=`) as a save
+  expect(JSON.parse(raw).story).toBeUndefined()
+  await putSave(page, raw)
+  await openAt(page, ROOT)
+  expect(await page.evaluate(() => window.__rv!.story)).toEqual({
+    chapter: 2,
+    relics: ['rusty-spoon'],
+    unseen: 1,
+  })
+  expect(await page.evaluate(() => window.__rv!.residents.length)).toBe(12)
+  await tap(page, 'button')
+  await expect.poll(() => hitKeys(page)).toContain('book')
+  const hit = await page.evaluate(() => window.__rv!.hit.map((h) => ({ ...h })))
+  const book = hit.find((h) => h.key === 'book')!
+  for (const w of hit.filter((h) => /^(slot|artifact):/.test(h.key)))
+    expect(overlap(book, w), w.key).toBe(false)
+})
+
+test('the first beast hushes the village for 4 s, then everyone goes on', async ({ page }) => {
+  await openAt(page, ROOT)
+  const snap = await page.evaluate(() => window.__rv!.snapshot())
+  await putSave(
+    page,
+    JSON.stringify({
+      ...snap,
+      inventory: { acorn: 0, glint: 0, heart: 999 },
+      artifacts: [
+        { kind: 'den', lane: 0, i: 0, stage: 3, spent: 0 },
+        { kind: 'den', lane: 0, i: 1, stage: 3, spent: 0 },
+      ],
+      story: {
+        chapter: 2,
+        relics: ['rusty-spoon'],
+        ch2At: Date.now(),
+        ch2Season: 'spring',
+        peak: 6,
+        firsts: { beast: false, human: false },
+        unseen: 0,
+      },
+    }),
+  )
+  await openAt(page, ROOT)
+  await tap(page, 'button')
+  for (let n = 0; n < 3; n++) {
+    await tapWorld(page, 'artifact:0:0', 'artifact') // a resident in front may take a tap first
+    await tap(page, 'item:invite')
+    await expect.poll(() => page.evaluate(() => window.__rv!.residents.length)).toBe(n + 2)
+  }
+  const id = await page.evaluate(() => window.__rv!.residents.at(-1)!.id)
+  expect(id).toMatch(/-j3$/)
+  expect(id.startsWith('raccoon-')).toBe(false)
+  await expect.poll(() => page.evaluate(() => window.__rv!.hush)).toBe(id)
+  const x0 = await page.evaluate(() => window.__rv!.residents[0].x)
+  await page.waitForTimeout(1000)
+  expect(await page.evaluate(() => window.__rv!.residents[0].x)).toBe(x0)
+  // The hush runs on the behaviour clock: a slow headless desktop frame rate stretches 4 s to ~7 s.
+  await page.waitForFunction(() => window.__rv!.hush === undefined, undefined, { timeout: 10_000 })
+})
+
+test('spectator parameters: no book button even in a demo village', async ({ page }) => {
+  await open(page, '/raccoon-village/?demo=full&seed=1')
+  expect((await hitKeys(page)).includes('book')).toBe(false)
+  expect(await page.evaluate(() => window.__rv!.story)).toBeUndefined()
 })
