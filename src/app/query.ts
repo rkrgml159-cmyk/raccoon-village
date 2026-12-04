@@ -13,7 +13,7 @@ export interface BootOptions {
   species?: 'all'
   duet?: DuetType | 'all'
   demo?: 'full'
-  /** Any of n, seed, species, sheet, duet, demo in the address: show the made-up village, no save. */
+  /** Any of n, seed, species, sheet, duet, demo, a valid at, speed above 1 or still: made-up village, no save. */
   spectate: boolean
 }
 
@@ -46,6 +46,8 @@ export function parseQuery(search: string): BootOptions {
   }
   const at = q.get('at')
   if (at && isValidAt(at)) opts.at = at
+  // A link that bends the clock, the speed or the frame must not touch the visitor's save.
+  if (opts.at !== undefined || opts.speed > 1 || opts.still) opts.spectate = true
   const seedRaw = q.get('seed')
   if (seedRaw !== null && seedRaw !== '' && Number.isFinite(Number(seedRaw)))
     opts.seed = Number(seedRaw)
@@ -63,10 +65,26 @@ export function parseQuery(search: string): BootOptions {
   return opts
 }
 
+/** Test-only values a test page sets with addInitScript (a link cannot reach them). */
+export interface TestHook {
+  at?: string
+  speed?: number
+}
+
+/** Applies the test hook to a saved (non-spectator) village; spectators already take at/speed from the address. */
+export function withTestHook(parsed: BootOptions, hook: TestHook | undefined): BootOptions {
+  if (!hook || parsed.spectate) return parsed
+  const out = { ...parsed }
+  if (typeof hook.at === 'string' && isValidAt(hook.at)) out.at = hook.at
+  if (typeof hook.speed === 'number' && Number.isFinite(hook.speed) && hook.speed > 0)
+    out.speed = Math.max(1, Math.min(hook.speed, MAX_SPEED))
+  return out
+}
+
 export type VillageKind = 'saved' | 'readonly' | 'spectator'
 
-export function villageKind(mode: Mode, spectate: boolean, hasSave: boolean): VillageKind {
+export function villageKind(mode: Mode, spectate: boolean, hasSave: () => boolean): VillageKind {
   if (spectate) return 'spectator'
   if (mode === 'play') return 'saved'
-  return hasSave ? 'readonly' : 'spectator'
+  return hasSave() ? 'readonly' : 'spectator'
 }

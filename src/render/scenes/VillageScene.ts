@@ -27,8 +27,9 @@ import { slotX, stashX } from '@domain/homestead/Slots'
 import { composeArtifact } from '@domain/homestead/ArtifactSprite'
 import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
-import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
+import { followSnapshot, fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
 import type { SceneApi } from '@app/session'
+import { RebuildGate } from '@domain/save/RebuildGate'
 import { scriptFor, facesLeft, sitOffset } from '@domain/social/DuetScript'
 import { DUET_TYPES, type DuetType } from '@domain/social/types'
 import { BubbleQueue, BUBBLE_TTL, type Bubble } from '@domain/speech/Bubbles'
@@ -37,9 +38,10 @@ import { pickThought } from '@domain/speech/Thoughts'
 import { bestBand, pickDreamy, pushRecent } from '@domain/speech/Recent'
 import type { VillageInput } from '@domain/village/Village'
 import { showcaseLayout } from '@domain/village/Showcase'
-import { LANES, clampX, remapX, toScreen } from '@domain/village/Lanes'
+import { LANES, clampX, isPortrait, remapX, toScreen } from '@domain/village/Lanes'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { SkyBlender, getSky } from '@domain/sky/SkyPalette'
+import { actorTint } from '@domain/background/ForestPlan'
 import type { BootDeps } from '@app/boot'
 import { loadRegistry, animKey, defaultVariant, allVariants } from '@domain/sprites/SpriteRegistry'
 import {
@@ -67,7 +69,6 @@ import { spriteScale } from '../spriteScale'
 import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
-const PORTRAIT_RATIO = 1.2
 const FADE_IN_MS = 250
 const SHEET_GAP_X = 1.2
 const SHEET_GAP_Y = 1.3
@@ -81,10 +82,12 @@ const SHEET_SEASONS: readonly Season[] = ['spring', 'summer', 'autumn', 'winter'
 /** Grid sheets: whole-pixel scale, cells as big as the largest picture. */
 const isGridSheet = (sheet?: string): boolean => sheet === SKIN_SHEET || sheet === ARTIFACT_SHEET
 const isSheet = (sheet?: string): boolean =>
-  sheet !== undefined && (isGridSheet(sheet) || SPECIES[sheet] !== undefined)
+  sheet !== undefined && (isGridSheet(sheet) || Object.hasOwn(SPECIES, sheet))
 /** Above the forest's front layer (1,000,000), which would hide the lower cells. */
 const SHEET_DEPTH = 1_500_000
 const DEBUG_DEPTH = 10000
+/** Untinted (day). */
+const NO_TINT = 0xffffff
 const DUET_PAIR_DX = 0.05
 const DUET_COLUMNS = [0.2, 0.5, 0.8]
 const MOOD_OF: Partial<Record<DuetType, Mood>> = {
@@ -139,10 +142,13 @@ export class VillageScene extends Phaser.Scene {
   private skinKeys: string[] = []
   private skinsSeen?: VillageState['home']['skins']
   /** `restart(snap)` already put the loaded village in `sim`; the next create keeps it. */
-  private keepSim = false
+  private readonly rebuild = new RebuildGate()
   private decor: DecorState = { mode: 'off' }
   private decorLayer?: DecorLayer
   private owner?: Owner
+  /** Night grey on resident sprites, and the sky bottom it was computed from. */
+  private tint = NO_TINT
+  private tintSky = ''
 
   constructor(private readonly deps: BootDeps) {
     super('village')
@@ -160,6 +166,8 @@ export class VillageScene extends Phaser.Scene {
       return
     }
     this.sheetSprites = []
+    this.tint = NO_TINT
+    this.tintSky = ''
     this.walkRanges.clear()
     this.profiles.clear()
     this.visible = this.isPortrait() ? VISIBLE_X.portrait : VISIBLE_X.landscape
@@ -279,7 +287,7 @@ export class VillageScene extends Phaser.Scene {
 
   update(_t: number, dt: number): void {
     const { deps } = this
-    if (this.keepSim) return // a restart is queued: sprites still belong to the old village
+    if (this.rebuild.pending) return // a restart is queued: sprites still belong to the old village
     const still = deps.opts.still || this.showcase || this.duetMode
     const sheet = this.sheetSprites.length > 0
     if (!sheet) this.syncResidentSprites()
@@ -312,6 +320,7 @@ export class VillageScene extends Phaser.Scene {
       this.stepSim(dt)
     }
 
+    this.syncTint()
     this.forest.render(this.ctx.season, this.blender.current)
     this.sky.setGroundY(this.forest.groundTop)
     this.sky.render(this.blender.current, this.ctx.moonPhase)
@@ -369,7 +378,7 @@ export class VillageScene extends Phaser.Scene {
    * which shows a heart once the thought is gone and asks the session to save.
    */
   private tapResident(i: number, p: Phaser.Input.Pointer): void {
-    if (this.keepSim) return // a restart is queued: index i belongs to the old village
+    if (this.rebuild.pending) return // a restart is queued: index i belongs to the old village
     // The decor button, row and slot marks lie over the residents; their taps are the layer's.
     if (this.decorLayer?.controlAt(p.x, p.y)) return
     const r = this.residents[i]
@@ -645,14 +654,14 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private isPortrait(): boolean {
-    return this.scale.width / this.scale.height < PORTRAIT_RATIO
+    return isPortrait(this.scale)
   }
 
   /** The village data: a restart's loaded village, the duet/showcase stills, or `makeVillage`. */
   private makeSim(): void {
     const seed = this.deps.opts.seed ?? 0
     let state: VillageState
-    if (this.keepSim) {
+    if (this.rebuild.take()) {
       state = this.sim
       this.rules = this.deps.rules
     } else if (this.duetMode || this.showcase) {
@@ -666,7 +675,6 @@ export class VillageScene extends Phaser.Scene {
       state = made.state
       this.rules = made.rules
     }
-    this.keepSim = false
     this.setSim(state)
   }
 
@@ -689,6 +697,7 @@ export class VillageScene extends Phaser.Scene {
         return ((this.bank.frameSize(id)[0] / 2) * display) / view.width
       },
       range: this.spawnRange(),
+      spread: this.isPortrait(),
     }
   }
 
@@ -803,6 +812,7 @@ export class VillageScene extends Phaser.Scene {
     const sprite = this.add
       .sprite(0, 0, this.bank.textureKey(r.species, r.variant, 'idle', 0, skin))
       .setOrigin(0.5, 1)
+      .setTint(this.tint)
     this.sprites.push(sprite)
     this.skinKeys.push(skin)
     this.animKeys.push('')
@@ -849,6 +859,17 @@ export class VillageScene extends Phaser.Scene {
     this.bank.releaseUnused(worn)
   }
 
+  /** Night grey for residents (sheet pictures stay untinted); recomputed when the sky moves. */
+  private syncTint(): void {
+    const sky = this.blender.current
+    if (sky.bottom === this.tintSky) return
+    this.tintSky = sky.bottom
+    const tint = actorTint(sky)
+    if (tint === this.tint) return
+    this.tint = tint
+    for (const sprite of this.sprites) sprite.setTint(tint)
+  }
+
   /** Buildings, stash and carried loads; nothing without rules (the spectator village). */
   private syncHomestead(): void {
     if (!this.homestead) return
@@ -862,8 +883,10 @@ export class VillageScene extends Phaser.Scene {
       sleepers: sleeperSlots(this.residents),
       stash: stashShown(home.inventory, this.residents),
       sleepy: UI.icons.sleepy,
+      tint: this.tint,
+      portrait: this.isPortrait(),
     })
-    this.carryIcons?.sync(this.residents, (i) => this.sprites[i])
+    this.carryIcons?.sync(this.residents, (i) => this.sprites[i], this.tint)
   }
 
   private actionCtx(rules: EconomyRules): ActionCtx {
@@ -916,10 +939,13 @@ export class VillageScene extends Phaser.Scene {
     return {
       snapshot: (savedAt) => toSnapshot(this.sim, this.visible, savedAt),
       restart: (snap) => {
+        // The same village, newer: follow it in place so nobody jumps back to the saved spot.
+        // New residents get sprites in syncResidentSprites, buildings in HomesteadLayer.sync.
+        const followed = this.rebuild.pending ? null : followSnapshot(this.sim, snap, this.visible)
+        if (followed) return this.setSim(followed)
         // The state changes now, so a reward or save right after this call sees the new village.
         this.setSim(fromSnapshot(snap, this.visible))
-        if (this.keepSim) return // one restart is already queued; it will build this newer village
-        this.keepSim = true
+        if (!this.rebuild.request()) return // one restart is already queued; it will build this newer village
         this.scene.restart()
       },
       reward: (elapsedMs) => {

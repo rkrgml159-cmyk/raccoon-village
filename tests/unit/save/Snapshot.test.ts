@@ -6,15 +6,23 @@ import { BEHAVIOR_TRAITS, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { profileFor } from '@domain/resident/UtilityAI'
+import { applyOffline } from '@domain/economy/Offline'
 import { build } from '@domain/homestead/Homestead'
+import { mulberry32 } from '@domain/rng'
+import { duetHeart } from '@domain/village/Homesteading'
 import { slotX } from '@domain/homestead/Slots'
 import { pairKey } from '@domain/social/Relations'
 import type { SimEnv, VillageState } from '@domain/village/Simulation'
+import type { Resident } from '@domain/resident/Resident'
 import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joining'
 import {
   MAX_RAW,
   MAX_SAVED_RESIDENTS,
+  MAX_SCALE,
+  MAX_STOCK,
+  MIN_SCALE,
   SAVE_VERSION,
+  followSnapshot,
   fromSnapshot,
   migrate,
   parseSnapshot,
@@ -204,7 +212,7 @@ describe('round trip', () => {
     expect(after.home.pettedAt).toEqual(before.home.pettedAt)
     expect(after.home.seed).toBe(before.home.seed)
     expect(after.home.joins).toBe(before.home.joins)
-    expect(after.home.heartAt).toEqual({})
+    expect(after.home.heartAt).toEqual(before.home.heartAt)
 
     const [a, b, c] = before.residents.map((r) => r.id)
     expect(after.relations.snapshot()).toEqual(before.relations.snapshot())
@@ -396,6 +404,19 @@ describe('parseSnapshot: keeps the rest', () => {
     ])
   })
 
+  it('clamps resident scale and building stock instead of rejecting', () => {
+    const snap = edited((o) => {
+      o.residents[0].scale = 1e300
+      o.residents[1].scale = 0.001
+      o.artifacts = [{ kind: 'tree', lane: 2, i: 0, spent: 3, stock: 1e9 }]
+    })!
+    expect(snap.residents[0].scale).toBe(MAX_SCALE)
+    expect(snap.residents[1].scale).toBe(MIN_SCALE)
+    expect(snap.artifacts[0].stock).toBe(MAX_STOCK)
+    expect(MAX_SCALE).toBe(4)
+    expect(MIN_SCALE).toBe(0.25)
+  })
+
   it('drops relations and met that are bad, repeated or point at nobody', () => {
     const [a, b, c] = village().residents.map((r) => r.id)
     const ab = pairKey(a, b)
@@ -473,5 +494,259 @@ describe('fixtures/v1.json', () => {
     const state = fromSnapshot(snap!, RANGE)
     expect(state.residents).toHaveLength(3)
     expect(state.home.artifacts).toHaveLength(4)
+  })
+})
+
+describe('the pair-heart cooldown survives a reload', () => {
+  const HOUR = 3_600_000
+  const RULES = { ...R, heart: { ...R.heart, pairEveryMs: 72 * HOUR } }
+  const reopen = (s: VillageState, awayMs: number): VillageState => {
+    const parsed = parseSnapshot(rawOf(s), catalog)!
+    return applyOffline(fromSnapshot(parsed, RANGE), awayMs, RULES, mulberry32(1)).state
+  }
+  const key = (s: VillageState): string => pairKey(s.residents[0].id, s.residents[1].id)
+  const heartedTenHoursAgo = (): VillageState => {
+    const s = village()
+    s.home = {
+      ...s.home,
+      heartAt: { [pairKey(s.residents[0].id, s.residents[1].id)]: s.simMs - 10 * HOUR },
+    }
+    return s
+  }
+
+  it('saves the age of the last pair heart, not a sim timestamp', () => {
+    const s = heartedTenHoursAgo()
+    expect(snapOf(s).heartAge).toEqual([[key(s), 10 * HOUR]])
+  })
+
+  it('a pair inside the cooldown earns no heart right after a reload', () => {
+    const s = reopen(heartedTenHoursAgo(), 0)
+    expect(duetHeart(s.home, key(s), s.simMs, RULES)).toBeUndefined()
+  })
+
+  it('time away counts: 10 h + 20 h away leaves 42 h, 10 h + 63 h away has none left', () => {
+    const s = reopen(heartedTenHoursAgo(), 20 * HOUR)
+    expect(RULES.heart.pairEveryMs - (s.simMs - s.home.heartAt[key(s)])).toBe(42 * HOUR)
+    expect(duetHeart(s.home, key(s), s.simMs, RULES)).toBeUndefined()
+    const late = reopen(heartedTenHoursAgo(), 63 * HOUR)
+    expect(duetHeart(late.home, key(late), late.simMs, RULES)?.inventory.heart).toBe(
+      late.home.inventory.heart + 1,
+    )
+  })
+
+  it('a save without the field loads with empty cooldowns, as before', () => {
+    const o = JSON.parse(rawOf(heartedTenHoursAgo())) as Record<string, unknown>
+    delete o.heartAge
+    expect(fromSnapshot(parse(o)!, RANGE).home.heartAt).toEqual({})
+  })
+
+  it('drops hostile entries and never throws', () => {
+    const s = heartedTenHoursAgo()
+    const good = [key(s), 5]
+    const bad: unknown[] = [
+      [key(s), -1],
+      [key(s), 'x'],
+      [key(s), null],
+      ['a|b', 1],
+      ['__proto__', 1],
+      [`${s.residents[1].id}|${s.residents[0].id}`, 1],
+      [`${s.residents[0].id}|${s.residents[0].id}`, 1],
+      [`${s.residents[0].id}|ghost`, 1],
+      [1, 1],
+      'junk',
+      [key(s)],
+      null,
+    ]
+    expect(edited((o) => (o.heartAge = [...bad, good]))?.heartAge).toEqual([[key(s), 5]])
+    for (const v of [null, 7, 'x', {}, true])
+      expect(edited((o) => (o.heartAge = v))?.heartAge).toEqual([])
+  })
+})
+
+describe('followSnapshot', () => {
+  /** What the wallpaper runs: the loaded village, then live states the save never holds. */
+  function live(): VillageState {
+    const s = fromSnapshot(snapOf(village()), RANGE)
+    s.simMs = 5_000_000
+    s.home.heartAt = { kept: 42 }
+    s.residents = s.residents.map((r, i) =>
+      i < 2 ? { ...r, x: 0.9, state: 'walk', targetX: 0.95, stateT: 777 } : r,
+    )
+    return s
+  }
+  /** The play tab's newer save of the same village, changed by `fn`. */
+  const saved = (fn: (s: VillageState) => VillageState = (s) => s): VillageSnapshot =>
+    snapOf(fn(village()))
+  const withHome = (s: VillageState, home: Partial<VillageState['home']>): VillageState => ({
+    ...s,
+    home: { ...s.home, ...home },
+  })
+  const errandTo = (s: VillageState, i: number, r: Partial<Resident>): VillageState => {
+    s.residents = s.residents.map((x, n) => (n === i ? { ...x, ...r } : x))
+    return s
+  }
+
+  it('keeps walking residents where they are and takes the saved inventory and buildings', () => {
+    const cur = live()
+    const snap = saved((s) => {
+      const built = build(s.home, 'tree', { lane: 2, i: 1 }, R)
+      if (typeof built === 'string') throw new Error(built)
+      return withHome(s, { ...built, inventory: { acorn: 3, glint: 4, heart: 5 } })
+    })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.residents.slice(0, 2)).toEqual(cur.residents.slice(0, 2))
+    expect(next.residents[0]).toMatchObject({ x: 0.9, state: 'walk', targetX: 0.95 })
+    expect(next.home.inventory).toEqual({ acorn: 3, glint: 4, heart: 5 })
+    expect(next.home.artifacts).toEqual(snap.artifacts)
+    expect(next.simMs).toBe(5_000_000)
+  })
+
+  it('adds a resident the save has with its mind', () => {
+    const cur = live()
+    const snap = saved()
+    const last = snap.residents[2]
+    snap.residents.push({ ...last, id: 'newcomer', lane: 0, traits: ['dreamer', 'timid'] })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.residents).toHaveLength(cur.residents.length + 1)
+    const added = next.residents.at(-1)!
+    expect(added.id).toBe(snap.residents.at(-1)!.id)
+    expect(next.minds[added.id]?.traits).toEqual(snap.residents.at(-1)!.traits)
+  })
+
+  it('gives up (null) on another seed, another first resident or fewer residents', () => {
+    const cur = live()
+    expect(followSnapshot(cur, { ...saved(), seed: saved().seed + 1 }, RANGE)).toBeNull()
+    const snap = saved()
+    snap.residents[0] = { ...snap.residents[0], id: 'someone-else' }
+    expect(followSnapshot(cur, snap, RANGE)).toBeNull()
+    const fewer = saved()
+    fewer.residents = fewer.residents.slice(0, 2)
+    expect(followSnapshot(cur, fewer, RANGE)).toBeNull()
+  })
+
+  it('sends residents bound for a building the save removed or moved back to idle', () => {
+    const cur = live()
+    errandTo(cur, 0, { state: 'errand', errand: { act: 'gather', at: { lane: 1, i: 2 } } })
+    errandTo(cur, 1, {
+      state: 'sleep',
+      hidden: true,
+      errand: { act: 'sleep', at: { lane: 0, i: 0 } },
+    })
+    errandTo(cur, 2, { state: 'errand', errand: { act: 'peek', at: { lane: 0, i: 3 } } })
+    const snap = saved((s) =>
+      withHome(s, {
+        artifacts: s.home.artifacts
+          .filter((a) => a.kind !== 'tree' && a.kind !== 'den')
+          .map((a) => (a.kind === 'well' ? { ...a, i: 1 } : a)),
+      }),
+    )
+    const next = followSnapshot(cur, snap, RANGE)!
+    for (const r of next.residents) {
+      expect(r.state).toBe('idle')
+      expect(r.errand).toBeUndefined()
+      expect(r.hidden).toBeUndefined()
+    }
+  })
+
+  it('leaves residents bound for a building that is still there alone', () => {
+    const cur = live()
+    const errand = { act: 'gather' as const, at: { lane: 1 as const, i: 2 } }
+    errandTo(cur, 0, { state: 'errand', errand })
+    expect(followSnapshot(cur, saved(), RANGE)!.residents[0]).toMatchObject({
+      state: 'errand',
+      errand,
+    })
+  })
+
+  it('takes the saved petting times, relations and met', () => {
+    const cur = live()
+    const snap = saved((s) => {
+      s.relations.add(s.residents[0].id, s.residents[2].id, 0.7)
+      return withHome(s, { pettedAt: { [s.residents[2].id]: SAVED_AT - 1 } })
+    })
+    const next = followSnapshot(cur, snap, RANGE)!
+    expect(next.home.pettedAt).toEqual({ [snap.residents[2].id]: SAVED_AT - 1 })
+    expect(next.relations.snapshot()).toEqual(Object.fromEntries(snap.relations))
+    expect([...next.met]).toEqual(snap.met)
+  })
+
+  it('takes the saved needs and size of kept residents, but not where they are or what they do', () => {
+    const cur = live()
+    const snap = saved()
+    const needs = { hunger: 0.11, sleepy: 0.22, bored: 0.33, lonely: 0.44 }
+    snap.residents[0] = { ...snap.residents[0], needs, scale: 1.7 }
+    const next = followSnapshot(cur, snap, RANGE)!
+    const id = cur.residents[0].id
+    expect(next.minds[id].needs).toEqual(needs)
+    expect(next.minds[id].traits).toEqual(cur.minds[id].traits)
+    expect(next.residents[0]).toEqual({ ...cur.residents[0], scale: 1.7 })
+  })
+
+  describe('pair-heart cooldowns', () => {
+    const HOUR = 3_600_000
+    const RULES = { ...R, heart: { ...R.heart, pairEveryMs: 72 * HOUR } }
+    const ids = (s: { residents: { id: string }[] }): string[] => s.residents.map((r) => r.id)
+    /** The save, with the pair a|b hearted `agoH` hours before it was made (or not at all). */
+    const savedHeart = (agoH?: number): VillageSnapshot =>
+      saved((s) => {
+        const [a, b] = ids(s)
+        const heartAt = agoH === undefined ? {} : { [pairKey(a, b)]: s.simMs - agoH * HOUR }
+        return withHome(s, { heartAt })
+      })
+    const follower = (heartAt: (k: string, c: string) => Record<string, number>): VillageState => {
+      const cur = live()
+      const [a, b, c] = ids(cur)
+      cur.home.heartAt = heartAt(pairKey(a, b), pairKey(a, c))
+      return cur
+    }
+
+    it('a pair only the save knows waits out the saved remaining time on the follower clock', () => {
+      const cur = follower(() => ({}))
+      const k = pairKey(...(ids(cur).slice(0, 2) as [string, string]))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      expect(next.home.heartAt[k]).toBe(cur.simMs - 10 * HOUR)
+      expect(duetHeart(next.home, k, next.simMs, RULES)).toBeUndefined()
+      expect(duetHeart(next.home, k, next.simMs + 62 * HOUR - 1, RULES)).toBeUndefined()
+      expect(duetHeart(next.home, k, next.simMs + 62 * HOUR, RULES)).toBeDefined()
+    })
+
+    it('a pair both know takes the save age, whichever heart is more recent', () => {
+      const t = live().simMs
+      const mine = followSnapshot(
+        follower((k) => ({ [k]: t - HOUR })),
+        savedHeart(10),
+        RANGE,
+      )!
+      const theirs = followSnapshot(
+        follower((k) => ({ [k]: t - 20 * HOUR })),
+        savedHeart(10),
+        RANGE,
+      )!
+      const k = pairKey(...(ids(mine).slice(0, 2) as [string, string]))
+      expect(mine.home.heartAt[k]).toBe(t - 10 * HOUR)
+      expect(theirs.home.heartAt[k]).toBe(t - 10 * HOUR)
+    })
+
+    it('a frozen background tab drops its stale cooldowns for the save ones', () => {
+      // Tab A froze with a|b and a|c just hearted; tab B played on for days and saved a|b only
+      // 10 h ago and a|c long enough ago that it left the save. A must not bring either back.
+      const t = live().simMs
+      const cur = follower((ab, ac) => ({ [ab]: t - HOUR, [ac]: t - HOUR }))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      const [a, b] = ids(next)
+      expect(next.home.heartAt).toEqual({ [pairKey(a, b)]: t - 10 * HOUR })
+    })
+
+    it('a pair only the follower knows is dropped', () => {
+      const cur = follower((_k, ac) => ({ [ac]: 42 }))
+      expect(followSnapshot(cur, savedHeart(), RANGE)!.home.heartAt).toEqual({})
+    })
+
+    it('the follower writes only the save cooldowns back when it saves', () => {
+      const cur = follower((_k, ac) => ({ [ac]: live().simMs - 5 * HOUR }))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      const [a, b] = ids(next)
+      expect(Object.fromEntries(snapOf(next).heartAge)).toEqual({ [pairKey(a, b)]: 10 * HOUR })
+    })
   })
 })

@@ -29,6 +29,7 @@
 - **건물·창고** `data/sprites/artifacts/*.json`: `den-1`·`den-2`·`den-3`(숨숨집 3단계), `tree`, `well`, `bench`, `lantern`(+ 불빛 `lantern-glow`), `tunnel`, 창고 그루터기 `stash-0`~`stash-3`(도토리 더미 4단계, 0 이 빈 그루터기)와 `stash-glint`(반짝이가 있을 때). 기존 타일 꼴(`TileDef`)에 계절 팔레트(숲과 같은 역할 문자 — 잎 색이 계절을 따름)와 고정 색(`fixed`)을 더했다. 목록·최대 개수·단계·그림 id 는 `data/artifacts.json`.
 - **스킨** `data/sprites/skins/<id>.json` 8종: 꽃·리본·목도리·썬글라스·안전모·솜사탕·손 랜턴·배낭. 한 파일에 슬롯(`slot` head/hand/neck/back)·앵커(`head`·`front`·`back`)·그리는 층(`layer`)·픽셀(`rows`)·자기 색(`colors`, 종족 팔레트와 무관)과 **리그 6종 각각의 위치**(`rigs.<리그>.offset`)를 둔다. 상태별로 숨길 때는 `hide` 목록을 쓴다. 지팡이(`data/sprites/parts/cane.json`)는 `slot: "hand"` 가 붙어, 손 스킨을 입은 노인은 지팡이를 숨긴다.
 - **UI 아이콘** `data/sprites/ui/*.json`: `acorn`·`glint`·`heart`(자원), `button-leaf`(꾸미기 버튼), `slot`(빈 칸 표시), `move`·`remove`·`upgrade`·`invite`(건물 메뉴), `digits`(숫자 글리프). 건물·스킨 아이콘은 본 그림을 줄여 쓴다. 글자는 숫자뿐이라 번역할 문자열이 없다.
+- **밤 색조**(다듬기): 건물·창고 더미·주민·나르는 아이콘은 하늘 밝기에 맞춰 색조를 입는다(낮 흰색, 밤 어둡게, 노을·새벽은 조금). 랜턴 불빛은 그 위에 그린다.
 - 확인: `npm run capture:sheet -- --skins`(`captures/sheet-skins.png`: 25종 × 8스킨), `--artifacts`(`sheet-artifacts.png`: 그림 14장 × 4계절), `--demo`(`?demo=full` 계절 4 × 낮·밤 × 가로·세로 16장 `demo-*.png`), `--decor`(꾸미기 모드 3장 `decor-*.png`). 산출물은 `captures/`(git 무시). 화면에서는 `?sheet=skins`·`?sheet=artifacts`.
 
 ## 배경 타일 (M2a)

@@ -12,6 +12,8 @@ export interface VillageInput {
   halfWidthOf: (id: string, scale: number, lane: 0 | 1 | 2) => number
   /** x interval residents spawn in and are spread across (default: nearly the full width). */
   range?: readonly [number, number]
+  /** Give each new resident the emptiest lane it can use instead of a plain weighted draw. */
+  spread?: boolean
 }
 
 export const RACCOON_RATIO = 0.6
@@ -44,6 +46,18 @@ export function pickLane(sp: SpeciesDef, rng: () => number): 0 | 1 | 2 {
     if (roll < acc) return i as 0 | 1 | 2
   }
   return 2
+}
+
+/** Like `pickLane`, but only among the usable lanes with the fewest residents (one rng draw). */
+export function pickLaneSpread(
+  sp: SpeciesDef,
+  counts: readonly number[],
+  rng: () => number,
+): 0 | 1 | 2 {
+  const w = sp.lanes ?? [1, 1, 1]
+  const least = Math.min(...[0, 1, 2].filter((i) => w[i] > 0).map((i) => counts[i]))
+  const lanes = w.map((x, i) => (counts[i] === least ? x : 0)) as [number, number, number]
+  return pickLane({ ...sp, lanes }, rng)
 }
 
 function spreadLane(
@@ -91,12 +105,14 @@ export function createVillage(input: VillageInput): Resident[] {
   }
 
   const counts: Record<string, number> = {}
+  const perLane = [0, 0, 0]
   const residents = picks.map((id) => {
     const sp = species[id]
     counts[id] = (counts[id] ?? 0) + 1
     const variants = variantsOf(id, sp)
     const variant = variants[Math.floor(rng() * variants.length)]
-    const lane = pickLane(sp, rng)
+    const lane = input.spread ? pickLaneSpread(sp, perLane, rng) : pickLane(sp, rng)
+    perLane[lane]++
     const x = range[0] + rng() * (range[1] - range[0])
     const r = createResident(`${id}-${counts[id]}`, x, {
       species: id,

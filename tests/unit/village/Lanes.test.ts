@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { clampX, remapX, toScreen, walkRangeFor } from '@domain/village/Lanes'
+import {
+  PORTRAIT_RATIO,
+  clampX,
+  isPortrait,
+  remapX,
+  toScreen,
+  walkRangeFor,
+} from '@domain/village/Lanes'
 
 describe('Lanes', () => {
   it('maps lane 1 center to screen', () => {
@@ -36,5 +43,12 @@ describe('Lanes', () => {
   it('remapX returns the centre of a collapsed range', () => {
     expect(remapX(0.2, [0.05, 0.95], [0.5, 0.5])).toBe(0.5)
     expect(remapX(0.2, [0.4, 0.4], [0.3, 0.7])).toBeCloseTo(0.5, 9)
+  })
+  it('isPortrait: narrower than 1.2 wide per 1 tall', () => {
+    expect(PORTRAIT_RATIO).toBe(1.2)
+    expect(isPortrait({ width: 390, height: 844 })).toBe(true)
+    expect(isPortrait({ width: 1920, height: 1080 })).toBe(false)
+    expect(isPortrait({ width: 1200, height: 1000 })).toBe(false)
+    expect(isPortrait({ width: 1199, height: 1000 })).toBe(true)
   })
 })

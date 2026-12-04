@@ -1,11 +1,11 @@
 import type { Inventory } from '../economy/Inventory'
-import type { Artifact, SkinSet, SkinSlot } from '../homestead/Homestead'
-import { validSlot } from '../homestead/Slots'
+import { artifactAt, type Artifact, type SkinSet, type SkinSlot } from '../homestead/Homestead'
+import { validSlot, type SlotRef } from '../homestead/Slots'
 import { TRAITS, type Trait } from '../mind/Traits'
 import type { Needs } from '../mind/Needs'
 import { createResident } from '../resident/Resident'
 import { RelationTable, pairKey } from '../social/Relations'
-import type { VillageState } from '../village/Simulation'
+import { toIdle, type VillageState } from '../village/Simulation'
 
 export const SAVE_VERSION = 1
 /** A saved text longer than this is not read (it is user-editable storage). */
@@ -47,6 +47,11 @@ export interface VillageSnapshot {
   /** pairKey, value */
   relations: [string, number][]
   met: string[]
+  /**
+   * pairKey, sim ms since that pair last earned a duet heart. Sim time carries over a reload
+   * (`simMs`), so the age is enough; time away is added on load by `applyOffline`.
+   */
+  heartAge: [string, number][]
 }
 
 /** The ids this build knows; anything else in a save is dropped. */
@@ -63,6 +68,11 @@ const NEED_KEYS: readonly (keyof Needs)[] = ['hunger', 'sleepy', 'bored', 'lonel
 const RESOURCES: readonly (keyof Inventory)[] = ['acorn', 'glint', 'heart']
 const FORBIDDEN_IDS: readonly string[] = ['__proto__', 'constructor', 'prototype']
 const MAX_DEN_STAGE = 3
+/** A saved resident's size is kept inside these bounds (a save is user-editable storage). */
+export const MIN_SCALE = 0.25
+export const MAX_SCALE = 4
+/** Largest saved building stock. SaveCatalog carries no economy rules, so this is a flat ceiling. */
+export const MAX_STOCK = 99
 
 const clamp01 = (v: number): number => Math.min(1, Math.max(0, v))
 
@@ -116,6 +126,7 @@ export function toSnapshot(
     }),
     relations: Object.entries(state.relations.snapshot()),
     met: [...state.met],
+    heartAge: Object.entries(home.heartAt).map(([key, at]) => [key, Math.max(0, state.simMs - at)]),
   }
 }
 
@@ -169,8 +180,52 @@ export function fromSnapshot(
       unlockedSkins: [...snap.unlockedSkins],
       skins,
       pettedAt,
-      heartAt: {},
+      heartAt: Object.fromEntries(snap.heartAge.map(([key, age]) => [key, snap.simMs - age])),
     },
+  }
+}
+
+/**
+ * A newer save of the village `cur` shows, put on `cur` without moving anyone: the saved home,
+ * relations, met and needs and sizes of residents, plus residents the save added. Pair-heart
+ * cooldowns are the save's: every writer loads the newest save before it writes, so the save holds
+ * every heart ever saved, and `cur`'s own entries may be stale (a frozen background tab). Residents
+ * bound for or asleep in a building the save no longer has at that slot go idle. Null when the
+ * save is another village (seed, or `cur.residents` not its first ones).
+ */
+export function followSnapshot(
+  cur: VillageState,
+  snap: VillageSnapshot,
+  visible: readonly [number, number],
+): VillageState | null {
+  if (snap.seed !== cur.home.seed || snap.residents.length < cur.residents.length) return null
+  const same = cur.residents.every((r, i) => {
+    const s = snap.residents[i]
+    return s.id === r.id && s.species === r.species && s.variant === r.variant && s.lane === r.lane
+  })
+  if (!same) return null
+  const loaded = fromSnapshot(snap, visible)
+  // Ages are durations, so they sit on `cur`'s clock as well.
+  const heartAt = Object.fromEntries(snap.heartAge.map(([key, age]) => [key, cur.simMs - age]))
+  const home = { ...loaded.home, heartAt }
+  const stillThere = (at: SlotRef): boolean =>
+    artifactAt(home, at)?.kind === artifactAt(cur.home, at)?.kind
+  // Where and what a resident is doing stay; needs and size are the saved ones.
+  const kept = cur.residents.map((r, i) => {
+    const sized = { ...r, scale: loaded.residents[i].scale }
+    return r.errand?.at && !stillThere(r.errand.at) ? toIdle(sized) : sized
+  })
+  const added = loaded.residents.slice(cur.residents.length)
+  const minds = { ...cur.minds }
+  for (const r of kept) minds[r.id] = { ...cur.minds[r.id], needs: loaded.minds[r.id].needs }
+  for (const r of added) minds[r.id] = loaded.minds[r.id]
+  return {
+    ...cur,
+    residents: [...kept, ...added],
+    minds,
+    relations: loaded.relations,
+    met: loaded.met,
+    home,
   }
 }
 
@@ -251,7 +306,7 @@ function parseResident(
     id,
     species: kind,
     variant,
-    scale,
+    scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale)),
     lane,
     u: clamp01(u),
     traits: [t0, t1],
@@ -280,7 +335,7 @@ function parseArtifact(
     if (!isCount(stage) || stage < 1 || stage > MAX_DEN_STAGE) return null
     out.stage = stage
   }
-  if (stock !== undefined) out.stock = stock
+  if (stock !== undefined) out.stock = Math.min(MAX_STOCK, stock)
   return out
 }
 
@@ -369,6 +424,17 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
     related.add(key)
     relations.push([key, Math.min(1, Math.max(-1, value))])
   }
+  const heartAge: [string, number][] = []
+  const rawAges = own(obj, 'heartAge')
+  const aged = new Set<string>()
+  if (Array.isArray(rawAges))
+    for (const entry of rawAges as unknown[]) {
+      if (!Array.isArray(entry) || entry.length !== 2) continue
+      const [key, age] = entry as [unknown, unknown]
+      if (!livePair(key, ids) || !isNum(age) || age < 0 || aged.has(key)) continue
+      aged.add(key)
+      heartAge.push([key, age])
+    }
   const met = (rawMet as unknown[]).filter((k): k is string => livePair(k, ids))
 
   return {
@@ -383,5 +449,6 @@ export function parseSnapshot(raw: string, catalog: SaveCatalog): VillageSnapsho
     residents,
     relations,
     met: [...new Set(met)],
+    heartAge,
   }
 }

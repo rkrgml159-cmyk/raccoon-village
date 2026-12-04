@@ -67,7 +67,7 @@ raccoon-village/
 - 테스트: 고정 Date 주입으로 계절·시간대 경계값 전부 단위테스트.
 
 ### 방치(오프라인) 진행 (M2c 구현)
-- 마지막 저장 시각(`savedAt`, 실제 시각)과 지금의 차를 **계산식으로** 처리한다(틱을 돌리지 않음). `src/domain/economy/Offline.ts`: `elapsedSince`(0 ~ 상한 8시간, 1분 미만·시계가 뒤로 감·NaN 이면 0), `offlineReward`(도토리·반짝이·마음, 값은 `data/economy.json` 의 `offline`), `applyOffline`(인벤토리에 넣고 나무·우물 재고를 경과만큼 `regenStock` 으로 회복, 30분 이상이면 욕구를 새로 뽑고 관계를 경과만큼 복귀).
+- 마지막 저장 시각(`savedAt`, 실제 시각)과 지금의 차를 **계산식으로** 처리한다(틱을 돌리지 않음). `src/domain/economy/Offline.ts`: `elapsedSince`(0 ~ 상한 8시간, 1분 미만·시계가 뒤로 감·NaN 이면 0), `offlineReward`(도토리·반짝이·마음, 값은 `data/economy.json` 의 `offline`), `applyOffline`(인벤토리에 넣고 나무·우물 재고를 경과만큼 `regenStock` 으로 회복, 30분 이상이면 욕구를 새로 뽑고 관계를 경과만큼 복귀, 짝 마음 제한도 경과만큼 지난 것으로 침).
 - 계산하는 때는 플레이 모드로 불러올 때와 숨겨졌던 탭이 다시 보일 때(폰에서 다른 앱에 갔다 온 경우). 계산된 보상은 불러오는 순간 인벤토리에 넣고 바로 저장한다(연출 도중에 꺼도 잃지 않는다). 월페이퍼는 계산하지 않는다.
 - 복귀 연출: 주민 최대 5명이 숨숨집(없으면 화면 가장자리)에서 `carry` 로 나와 창고로 걸어가고, 창고 더미 그림이 실제 인벤토리를 따라 커진다. 숫자 팝업 금지(기둥 1).
 - 시간 축: 재고 회복은 시뮬 시간(`dtMs × speed`), 걷기·행동·듀엣·`carry` 는 실제 시간이다. `savedAt`·`pettedAt` 은 `?at` 과 무관한 `Date.now()` 이고 앱 층(`src/app/`)이 도메인에 넣어 준다.
@@ -86,11 +86,11 @@ raccoon-village/
 
 ### 저장/동기화
 - **로컬(M2c 구현)**: 웹은 **localStorage**(키 `rv.village`)에 `VillageSnapshot` JSON 한 덩어리. 설계 단계에서 적었던 IndexedDB 는 쓰지 않는다(스냅샷이 수 KB 이고 동기 API 라 코드가 짧다). 모바일(Capacitor Preferences)로 옮기는 것은 M5 이고, 그때를 위해 스냅샷에 버전(`v: 1`)을 넣었다.
-- 순수 도메인(`src/domain/save/`): `toSnapshot`·`fromSnapshot`·`parseSnapshot`(모양·범위 검사, 알 수 없는 종족·스킨·건물·변형 id 는 그 항목만 버림, 원문 100만 자·주민 64명 상한)·`migrate`. 저장하지 않는 것: 진행 중인 듀엣, 주민의 현재 상태(불러오면 전부 `idle`), 다툼 뒤 피하기, 듀엣 기록, 말풍선, 같은 짝 마음 제한 기록. 주민 위치는 보이는 범위 안의 비율 `u`(0..1)로 저장해 화면 방향이 바뀌어도 불러올 수 있다.
+- 순수 도메인(`src/domain/save/`): `toSnapshot`·`fromSnapshot`·`parseSnapshot`(모양·범위 검사, 알 수 없는 종족·스킨·건물·변형 id 는 그 항목만 버림, 원문 100만 자·주민 64명 상한)·`migrate`. 저장하지 않는 것: 진행 중인 듀엣, 주민의 현재 상태(불러오면 전부 `idle`), 다툼 뒤 피하기, 듀엣 기록, 말풍선. 같은 짝 마음 제한은 짝마다 마지막 마음 뒤 흐른 시간(`heartAge`, 선택 필드, `v: 1` 그대로)으로 저장하고 비운 시간도 더해 흐른 것으로 친다(`heartAge` 가 없는 저장은 예전처럼 빈 채로 읽힘). 주민 `scale` 은 0.25~4, 건물 `stock` 은 99 로 자른다. 주민 위치는 보이는 범위 안의 비율 `u`(0..1)로 저장해 화면 방향이 바뀌어도 불러올 수 있다.
 - 저장소 접근은 `src/app/store.ts` 한 곳(읽기·쓰기·`rv.village.bad` 보관·`storage` 이벤트). 쓰기 실패(용량·사생활 보호 모드·저장소 없음)는 콘솔 경고 1번 뒤 저장 없이 계속 돈다. 불러오지 못하면 원문을 `rv.village.bad` 에 마지막 1개만 옮겨 두고 새 마을로 시작한다. 조용히 지우지 않는다.
-- **탭 주인**(`src/domain/save/Ownership.ts`, `src/app/session.ts`): 보이는 플레이 탭이 저장의 주인이다. 숨겨지는 순간 한 번 저장하고 그 뒤로는 쓰지 않는다. 다시 보이면 저장소의 스냅샷이 자기 것보다 새것인지 보고 새것이면 다시 읽어 이어 가고(이때 방치 보상 계산), 저장을 다시 시작한다. 두 탭이 동시에 보이면 다른 탭의 저장을 `storage` 이벤트로 받은 탭이 저장을 멈추고 꾸미기 버튼을 숨긴다. 월페이퍼는 읽기 전용으로 `storage` 이벤트 때 다시 읽는다.
+- **탭 주인**(`src/domain/save/Ownership.ts`, `src/app/session.ts`): 보이는 플레이 탭이 저장의 주인이다. 숨겨지는 순간 한 번 저장하고 그 뒤로는 쓰지 않는다. 다시 보이면 저장소의 스냅샷이 자기 것보다 새것인지 보고 새것이면 다시 읽어 이어 가고(이때 방치 보상 계산), 저장을 다시 시작한다. 두 탭이 동시에 보이면 다른 탭의 저장을 `storage` 이벤트로 받은 탭이 저장을 멈추고 꾸미기 버튼을 숨긴다. 월페이퍼는 읽기 전용으로 `storage` 이벤트 때 저장을 따라간다: 같은 마을이고 주민이 줄지 않았으며 있던 주민의 id·종족·변형·줄이 저장과 같으면(`followSnapshot`) 장면을 다시 만들지 않고 새 건물·새 주민만 더하며 주민은 그 자리에서 걷던 대로 두고(없어진 건물로 가던 주민만 `idle`), 다른 마을이거나 주민이 줄었거나 있던 주민이 저장과 다를 때만 장면을 다시 만든다(`RebuildGate`). 다시 보인 플레이 탭도 같다. 따라갈 때 짝 마음 제한은 저장 값을 그대로 쓰고(따라가는 탭의 값은 버린다. 쓰는 탭은 언제나 가장 새 저장을 읽은 뒤에 쓰므로 저장에 지금까지의 마음이 다 있고, 얼어 있던 뒷 탭의 값은 낡았다), 남는 주민은 욕구·크기를 저장 값으로 받는다. 플레이 모드는 시작할 때 저장을 한 번 읽고, 그 뒤로는 탭이 다시 보일 때(`visibilitychange`)만 더 새 저장이 있는지 다시 읽는다(`Session.reload`). 다른 탭의 저장(`storage` 이벤트)은 저장을 멈추게 할 뿐 읽지 않는다.
 - 저장 시점: 플레이어 조작(짓기·옮기기·치우기·올리기·초대·스킨·쓰다듬기) 직후, 30초마다, 탭이 숨겨질 때(`visibilitychange`·`pagehide`).
-- 모드: 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)가 주소에 있으면 구경 마을로 저장을 쓰지 않는다. `window.__rv` 에 `village`(saved·readonly·spectator)·`inventory`·`artifacts`·`mode`(꾸미기)·`owner`·`hit`·`snapshot()` 이 있다(e2e·스크립트용).
+- 모드: 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)나 시계·배속·정지 링크(`at`·1보다 큰 `speed`·`still`)가 주소에 있으면 구경 마을로 저장을 읽지도 쓰지도 않는다. `?sheet=` 는 실제 종족 id 와 `skins`·`artifacts` 만 받는다. 시험은 주소 대신 `window.__rvTest = {at, speed}`(`page.addInitScript`)로 저장된 마을의 시계를 정한다. 주소로는 정할 수 없다. `window.__rv` 에 `village`(saved·readonly·spectator)·`inventory`·`artifacts`·`mode`(꾸미기)·`owner`·`hit`·`snapshot()` 이 있다(e2e·스크립트용).
 - 클라우드(M4): 로그인(익명 → 이메일/Apple/Google 연결) 후 Supabase `villages` 테이블에 스냅샷 upsert. 마지막 수정 시각 기준 충돌 해결(LWW), 충돌 시 더 많은 "마음"을 가진 쪽 우선.
 - 월페이퍼 `/w/:publicId`(M4): RLS로 공개 읽기 허용 컬럼만 노출(이름·스냅샷). 이메일 등 개인정보는 컬럼 분리.
 

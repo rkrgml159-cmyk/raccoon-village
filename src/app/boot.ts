@@ -9,7 +9,7 @@ import { ECONOMY, SPECIES } from '@domain/sprites/catalog'
 import { allVariants } from '@domain/sprites/SpriteRegistry'
 import { ARTIFACT_KINDS, type EconomyRules } from '@domain/economy/Rules'
 import { parseSnapshot, type SaveCatalog } from '@domain/save/Snapshot'
-import { parseQuery, villageKind, type BootOptions, type VillageKind } from './query'
+import { parseQuery, villageKind, withTestHook, type BootOptions, type VillageKind } from './query'
 import { Session } from './session'
 import { createStore } from './store'
 
@@ -28,7 +28,7 @@ export interface BootDeps {
 const WIND_GAIN = 0.12
 
 export function makeDeps(mode: Mode, search = location.search): BootDeps {
-  const parsed = parseQuery(search)
+  const parsed = withTestHook(parseQuery(search), window.__rvTest)
   const seed = parsed.seed ?? Math.floor(Math.random() * 1e9)
   const opts: BootOptions = { ...parsed, seed }
   let clock: Clock = parsed.at ? new FixedClock(parsed.at) : new RealClock()
@@ -49,10 +49,11 @@ export function makeDeps(mode: Mode, search = location.search): BootDeps {
     storage = undefined // blocked storage (private mode, policy): the village just is not kept
   }
   const store = createStore(storage, window)
-  // A spectator village neither reads nor writes the save.
-  const raw = parsed.spectate ? null : store.read()
-  const hasSave = raw !== null && parseSnapshot(raw, catalog) !== null
-  const village = villageKind(mode, parsed.spectate, hasSave)
+  // Only a wallpaper looks at the save here; play reads it once, in Session.initial().
+  const village = villageKind(mode, parsed.spectate, () => {
+    const raw = store.read()
+    return raw !== null && parseSnapshot(raw, catalog) !== null
+  })
   const session =
     village === 'spectator'
       ? undefined

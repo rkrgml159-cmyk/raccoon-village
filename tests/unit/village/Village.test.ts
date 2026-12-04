@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createVillage, type VillageInput } from '@domain/village/Village'
+import { createVillage, pickLane, pickLaneSpread, type VillageInput } from '@domain/village/Village'
 import type { SpeciesDef } from '@domain/sprites/types'
 
 const sp = (over: Partial<SpeciesDef> = {}): SpeciesDef => ({
@@ -287,5 +287,45 @@ describe('createVillage', () => {
       const v = createVillage(input({ n: 12, species: { ...mixed, human: sp({ share: 0 }) } }))
       expect(v.some((r) => r.species === 'human')).toBe(false)
     })
+  })
+})
+
+describe('pickLaneSpread', () => {
+  const raccoon = sp({ lanes: [0.3, 0.4, 0.3] })
+  it('equals pickLane when nobody is there yet', () => {
+    for (const roll of [0.1, 0.5, 0.9]) {
+      expect(pickLaneSpread(raccoon, [0, 0, 0], () => roll)).toBe(pickLane(raccoon, () => roll))
+    }
+  })
+  it('chooses among the emptiest lanes only, by weight', () => {
+    expect(pickLaneSpread(raccoon, [0, 4, 0], () => 0.49)).toBe(0)
+    expect(pickLaneSpread(raccoon, [0, 4, 0], () => 0.51)).toBe(2)
+    for (const roll of [0, 0.5, 0.99])
+      expect(pickLaneSpread(raccoon, [2, 4, 3], () => roll)).toBe(0)
+  })
+  it('never picks a lane the species does not use', () => {
+    expect(pickLaneSpread(sp({ lanes: [0, 0, 1] }), [0, 0, 9], () => 0.2)).toBe(2)
+  })
+  it('draws the rng once', () => {
+    let n = 0
+    pickLaneSpread(raccoon, [1, 0, 2], () => (n++, 0.3))
+    expect(n).toBe(1)
+  })
+})
+
+describe('createVillage spread', () => {
+  const plain = { raccoon: sp({ share: 0 }), fox: sp({ share: 3 }), human: sp({ share: 1 }) }
+  const counts = (v: ReturnType<typeof createVillage>): number[] =>
+    [0, 1, 2].map((l) => v.filter((r) => r.lane === l).length)
+  it('fills the three lanes evenly and changes nothing else', () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const a = createVillage(input({ seed, species: plain, spread: true }))
+      const b = createVillage(input({ seed, species: plain }))
+      expect(counts(a)).toEqual([4, 4, 4])
+      expect(a.map((r) => [r.id, r.variant])).toEqual(b.map((r) => [r.id, r.variant]))
+    }
+  })
+  it('keeps the old lane draw without spread', () => {
+    expect(counts(createVillage(input({ seed: 1, species: plain })))).toEqual([3, 7, 2])
   })
 })

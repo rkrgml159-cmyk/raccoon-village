@@ -58,7 +58,11 @@ export function applyOffline(
   const reward = offlineReward(state.home, state.residents.length, elapsedMs, rules)
   let inventory = state.home.inventory
   for (const r of RESOURCES) inventory = gain(inventory, r, reward[r])
-  const home: Homestead = { ...regenStock(state.home, elapsedMs, rules), inventory }
+  // Time away counts toward each pair's heart cooldown: the last heart was that much longer ago.
+  const heartAt = Object.fromEntries(
+    Object.entries(state.home.heartAt).map(([key, at]) => [key, at - elapsedMs]),
+  )
+  const home: Homestead = { ...regenStock(state.home, elapsedMs, rules), inventory, heartAt }
   const reroll = elapsedMs >= rules.offline.rerollNeedsMs
   const minds: Record<string, Mind> = {}
   for (const [id, m] of Object.entries(state.minds)) {

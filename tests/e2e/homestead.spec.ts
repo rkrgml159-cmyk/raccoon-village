@@ -3,13 +3,13 @@ import economy from '../../data/economy.json' with { type: 'json' }
 import ui from '../../data/ui.json' with { type: 'json' }
 
 const ROOT = '/raccoon-village/'
-const AT = '?at=2026-04-10T12:00'
+const AT = '2026-04-10T12:00'
 const KEY = 'rv.village'
 const BAD_KEY = 'rv.village.bad'
 const HOUR = 3_600_000
 /** A spectator page of the same origin: it never writes, so storage can be set from it. */
 const NEUTRAL = `${ROOT}?seed=1&n=1&still=1`
-const DEMO = `${ROOT}?demo=full&seed=1&at=2026-04-10T12:00`
+const DEMO = `${ROOT}?demo=full&seed=1&at=${AT}`
 
 const START = economy.start
 const DEN_COST = economy.artifacts.den.cost[0]
@@ -31,6 +31,17 @@ async function open(page: Page, url: string): Promise<void> {
   await page.waitForFunction(() => window.__rv?.ready)
 }
 
+/**
+ * A saved village at a fixed clock. The address cannot set the clock of a saved village
+ * (that would make it a spectator), so the test page sets the test-only hook instead.
+ */
+async function openAt(page: Page, url: string): Promise<void> {
+  await page.addInitScript((at) => {
+    window.__rvTest = { at }
+  }, AT)
+  await open(page, url)
+}
+
 const stored = (page: Page): Promise<string | null> =>
   page.evaluate((k) => localStorage.getItem(k), KEY)
 
@@ -49,10 +60,10 @@ async function demoSave(page: Page, agoMs = 0): Promise<string> {
 
 /** A new saved village with `inv` added to its stock, loaded at `/`. */
 async function richVillage(page: Page, inv: Partial<Snap['inventory']>): Promise<void> {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   const snap = await page.evaluate(() => window.__rv!.snapshot())
   await putSave(page, JSON.stringify({ ...snap, inventory: { ...snap.inventory, ...inv } }))
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
 }
 
 const mode = (page: Page): Promise<string | undefined> => page.evaluate(() => window.__rv?.mode)
@@ -132,7 +143,7 @@ const allTouchable = (page: Page): Promise<boolean> =>
 
 test('a new village: one raccoon, the starting stock and the decor button', async ({ page }) => {
   const errors = watchErrors(page)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   const rv = await page.evaluate(() => ({
     village: window.__rv!.village,
     species: window.__rv!.residents.map((r) => r.species),
@@ -144,7 +155,7 @@ test('a new village: one raccoon, the starting stock and the decor button', asyn
 })
 
 test('a den built in decor mode is kept after a reload', async ({ page }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await tap(page, 'button')
   await tapSlot(page, 'slot:1:2')
   await tap(page, 'item:den')
@@ -162,7 +173,7 @@ test('a den built in decor mode is kept after a reload', async ({ page }) => {
 test('two quick taps on the den item build one den', async ({ page }) => {
   // The start stock pays for two dens, so a second build would go through if it were let.
   expect(START.acorn).toBeGreaterThanOrEqual(2 * DEN_COST)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await tap(page, 'button')
   await tapSlot(page, 'slot:1:2')
   await expect.poll(() => hitKeys(page)).toContain('item:den')
@@ -180,7 +191,7 @@ test('two quick taps on the den item build one den', async ({ page }) => {
 })
 
 test('two taps on the den item inside one frame build one den', async ({ page }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await tap(page, 'button')
   await tapSlot(page, 'slot:1:2')
   await expect.poll(() => hitKeys(page)).toContain('item:den')
@@ -207,22 +218,23 @@ test('two taps on the den item inside one frame build one den', async ({ page })
 })
 
 test('two hours away: more stock and carriers who finish', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(150_000)
   const raw = await demoSave(page, 2 * HOUR)
   const before = (JSON.parse(raw) as Snap).inventory.acorn
   await putSave(page, raw)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   expect((await inventory(page)).acorn).toBeGreaterThan(before)
   const carrying = (): Promise<number> =>
     page.evaluate(() => window.__rv!.residents.filter((r) => r.state === 'carry').length)
   await expect.poll(carrying, { timeout: 3_000 }).toBeGreaterThan(0)
-  await expect.poll(carrying, { timeout: 20_000 }).toBe(0)
+  // A carry lasts `carry.ms` of frame time; a headless page runs frames slower than the clock.
+  await expect.poll(carrying, { timeout: 5 * economy.carry.ms }).toBe(0)
 })
 
 test('a broken save: a new village, the text kept aside, no console error', async ({ page }) => {
   await putSave(page, '{broken')
   const errors = watchErrors(page)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   expect(await page.evaluate(() => window.__rv!.residents.length)).toBe(1)
   expect(await page.evaluate((k) => localStorage.getItem(k), BAD_KEY)).toBe('{broken')
   expect(errors).toEqual([])
@@ -235,7 +247,7 @@ test('storage that throws on write: the village still starts', async ({ page }) 
     }
   })
   const errors = watchErrors(page)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   expect(await page.evaluate(() => window.__rv!.village)).toBe('saved')
   expect(errors).toEqual([])
 })
@@ -243,7 +255,7 @@ test('storage that throws on write: the village still starts', async ({ page }) 
 test('wallpaper with a save: read-only, buildings shown, save untouched', async ({ page }) => {
   const raw = await demoSave(page)
   await putSave(page, raw)
-  await open(page, `${ROOT}w/${AT}`)
+  await openAt(page, `${ROOT}w/`)
   expect(await page.evaluate(() => window.__rv!.village)).toBe('readonly')
   expect(await page.evaluate(() => window.__rv!.artifacts.length)).toBeGreaterThan(0)
   await page.waitForTimeout(3_000)
@@ -253,7 +265,7 @@ test('wallpaper with a save: read-only, buildings shown, save untouched', async 
 })
 
 test('wallpaper without a save: the spectator village', async ({ page }) => {
-  await open(page, `${ROOT}w/${AT}`)
+  await openAt(page, `${ROOT}w/`)
   expect(await page.evaluate(() => window.__rv!.residents.length)).toBe(12)
   expect(await stored(page)).toBeNull()
 })
@@ -275,7 +287,7 @@ test('spectator parameters never write the save', async ({ page }) => {
 })
 
 test('decor rows are touch sized; the button and Esc close them', async ({ page }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await tap(page, 'button')
   await tapSlot(page, 'slot:1:2')
   await expect.poll(() => hitKeys(page)).toContain('item:den')
@@ -303,8 +315,30 @@ test('decor rows are touch sized; the button and Esc close them', async ({ page 
   expect(await allTouchable(page)).toBe(true)
 })
 
+test('the menu row and the button never cover a slot or a building', async ({ page }) => {
+  await openAt(page, ROOT)
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:2:2')
+  await expect.poll(() => hitKeys(page)).toContain('item:den')
+  const hit = await page.evaluate(() => window.__rv!.hit.map((h) => ({ ...h })))
+  type B = (typeof hit)[number]
+  const overlap = (a: B, b: B): boolean =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  const items = hit.filter((h) => h.key.startsWith('item:'))
+  const world = hit.filter((h) => h.key.startsWith('slot:') || h.key.startsWith('artifact:'))
+  const button = hit.find((h) => h.key === 'button')!
+  expect(items.length).toBeGreaterThan(0)
+  expect(world.length).toBe(15)
+  for (const i of items)
+    for (const w of world) expect(overlap(i, w), `${i.key} ${w.key}`).toBe(false)
+  for (const w of world) expect(overlap(button, w), w.key).toBe(false)
+  const corner = world.find((h) => h.key === 'slot:2:4')!
+  expect(corner.w).toBeGreaterThanOrEqual(48)
+  expect(corner.h).toBeGreaterThanOrEqual(48)
+})
+
 test('petting gives one heart, a second tap right after gives none', async ({ page }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   const heart = async (): Promise<number> => (await inventory(page)).heart
   expect(await heart()).toBe(START.heart)
   await expect(async () => {
@@ -363,10 +397,10 @@ test('an invite brings a newcomer with a question mark', async ({ page }) => {
 })
 
 test('two tabs: the one that saved last keeps the button', async ({ page, context }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await expect.poll(() => hitKeys(page)).toContain('button')
   const b = await context.newPage()
-  await open(b, ROOT + AT)
+  await openAt(b, ROOT)
   await tap(b, 'button')
   await tapSlot(b, 'slot:1:2')
   await tap(b, 'item:den')
@@ -382,10 +416,10 @@ test('two tabs: the one that saved last keeps the button', async ({ page, contex
 
 test('a tab shown again follows the village another tab built', async ({ page, context }) => {
   const errors = watchErrors(page)
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await hideAndLeave(page)
   const b = await context.newPage()
-  await open(b, ROOT + AT)
+  await openAt(b, ROOT)
   await tap(b, 'button')
   await tapSlot(b, 'slot:1:2')
   await tap(b, 'item:den')
@@ -404,11 +438,11 @@ test('the wallpaper follows the play tab, once, after saves made while hidden', 
   page,
   context,
 }) => {
-  await open(page, ROOT + AT)
+  await openAt(page, ROOT)
   await expect.poll(() => stored(page)).not.toBeNull()
   const w = await context.newPage()
   const errors = watchErrors(w)
-  await open(w, `${ROOT}w/${AT}`)
+  await openAt(w, `${ROOT}w/`)
   expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
   expect(await artifactCount(w)).toBe(0)
   await setHidden(w, true)
@@ -428,6 +462,62 @@ test('the wallpaper follows the play tab, once, after saves made while hidden', 
   await setHidden(w, false)
   await expect.poll(() => artifactCount(w)).toBe(1)
   expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
+  expect(errors).toEqual([])
+})
+
+test('the wallpaper follows a save in place: no rebuild, residents only walk', async ({
+  page,
+  context,
+}) => {
+  await openAt(page, ROOT)
+  await expect.poll(() => stored(page)).not.toBeNull()
+  const w = await context.newPage()
+  const errors = watchErrors(w)
+  await openAt(w, `${ROOT}w/`)
+  expect(await artifactCount(w)).toBe(0)
+  // A rebuild replaces window.__rv, so a mark left on it tells whether the scene restarted.
+  const mark = (): Promise<boolean> =>
+    w.evaluate(() => (window.__rv as unknown as { mark?: boolean }).mark === true)
+  await w.evaluate(() => ((window.__rv as unknown as { mark?: boolean }).mark = true))
+  const xs = (): Promise<number[]> => w.evaluate(() => window.__rv!.residents.map((r) => r.x))
+  const before = await xs()
+  const t0 = Date.now()
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:1:2')
+  await tap(page, 'item:den')
+  await expect.poll(() => artifactCount(w)).toBe(1)
+  const after = await xs()
+  const walked = (0.15 * (Date.now() - t0)) / 1000 + 0.01 // faster than any species walks
+  expect(await mark()).toBe(true)
+  expect(after).toHaveLength(before.length)
+  after.forEach((x, i) => expect(Math.abs(x - before[i])).toBeLessThanOrEqual(walked))
+  expect(errors).toEqual([])
+})
+
+test('the wallpaper rebuilds for another village saved by another tab', async ({
+  page,
+  context,
+}) => {
+  await openAt(page, ROOT)
+  await expect.poll(() => stored(page)).not.toBeNull()
+  const w = await context.newPage()
+  const errors = watchErrors(w)
+  await openAt(w, `${ROOT}w/`)
+  expect(await w.evaluate(() => window.__rv!.residents.length)).toBe(1)
+  // A rebuild replaces window.__rv, so a mark left on it tells whether the scene restarted.
+  await w.evaluate(() => ((window.__rv as unknown as { mark?: boolean }).mark = true))
+  const other = await context.newPage()
+  await open(other, `${ROOT}?demo=full&seed=2&at=${AT}`)
+  const snap = await other.evaluate(() => window.__rv!.snapshot())
+  const raw = JSON.stringify({ ...snap, savedAt: Date.now() })
+  await other.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw] as const)
+  await expect.poll(() => w.evaluate(() => window.__rv?.residents.length)).toBe(12)
+  expect(await w.evaluate(() => (window.__rv as unknown as { mark?: boolean }).mark ?? false)).toBe(
+    false,
+  )
+  expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
+  await w.waitForTimeout(3_000)
+  expect(await stored(w)).toBe(raw)
   expect(errors).toEqual([])
 })
 

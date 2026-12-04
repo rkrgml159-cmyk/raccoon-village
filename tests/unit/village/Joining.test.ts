@@ -192,6 +192,21 @@ describe('invite', () => {
   })
 })
 
+describe('invite lanes', () => {
+  it('after the middle-lane joins, 12 residents sit 4/4/4', () => {
+    for (let seed = 1; seed <= 5; seed++) {
+      let s = village(seed, [3, 3, 3, 2], 100)
+      for (let k = 1; k <= 11; k++) {
+        const { state, joined } = join(s)
+        s = state
+        if (k <= 3) expect(joined.lane).toBe(1)
+      }
+      const n = [0, 1, 2].map((l) => s.residents.filter((r) => r.lane === l).length)
+      expect(n).toEqual([4, 4, 4])
+    }
+  })
+})
+
 describe('nextSpecies', () => {
   const sp = (rig: string, share: number): SpeciesDef => ({
     name: 'x',

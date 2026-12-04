@@ -49,7 +49,8 @@ export function walkRange(
  */
 export function joinerRange(ctx: RangeCtx, id: string): readonly [number, number] {
   const species = joinerSpecies(id)
-  const def = species === undefined ? undefined : SPECIES[species]
+  const def =
+    species !== undefined && Object.hasOwn(SPECIES, species) ? SPECIES[species] : undefined
   if (!species || !def) return X_FALLBACK
   const body = Math.max(...allVariants(def).map((v) => resolveVariant(def, v).bodyScale))
   return walkRange(ctx, species, 2, def.scale * body)

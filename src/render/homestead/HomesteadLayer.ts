@@ -9,19 +9,21 @@ import { composeIcon, type IconDef } from '@domain/sprites/Icon'
 import type { SceneDef } from '@domain/sprites/types'
 import type { Phase, Season } from '@domain/time/DateContext'
 import { LANES } from '@domain/village/Lanes'
-import { spriteScale } from '../spriteScale'
+import { artifactScale, clampArtifactX, spriteScale } from '../spriteScale'
 
 const FADE_MS = 250
 const STASH_Y = 0.77
 const STASH_DEPTH = 1999
 /** The stash stands between lanes 1 and 2; it is drawn at the middle lane's scale. */
 const STASH_LANE = 1
-/** Widest building picture (den-3): a building never grows past one column (portrait, spec 5.1). */
-const MAX_ART_W = 48
 const GLOW_PHASES: readonly Phase[] = ['dusk', 'night']
 /** The glow lights up the lamp: the centre of these fixed roles in the base picture. */
 const LIGHT_ROLES = ['L', 'l']
 const GLOW_ALPHA = 0.55
+/** Lamp light sits over every resident and under the front forest (depth 1,000,000). */
+export const GLOW_DEPTH = 999_000
+/** Untinted: a lit lamp building shows in its own colours. */
+const NO_TINT = 0xffffff
 /** Same size and font as the bubble icons, just under the bubbles. */
 const ICON_FONT = '"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif'
 const ICON_PX = 18
@@ -61,6 +63,8 @@ interface Placed {
   tex: string
   glow?: Phaser.GameObjects.Image
   zz?: Phaser.GameObjects.Text
+  /** Tint last painted on `img`. */
+  tint?: number
 }
 
 export interface HomesteadView {
@@ -75,6 +79,10 @@ export interface HomesteadView {
   stash: { acorn: number; glint: number }
   /** Glyph drawn over a den with a sleeper. */
   sleepy: string
+  /** Night grey for buildings, stash and glint (`actorTint`). */
+  tint: number
+  /** Portrait phone: buildings at the residents' scale, kept inside the screen's left and right. */
+  portrait: boolean
 }
 
 /**
@@ -85,6 +93,8 @@ export class HomesteadLayer {
   private readonly placed = new Map<string, Placed>()
   private stash?: Phaser.GameObjects.Image
   private glint?: Phaser.GameObjects.Image
+  /** Tint last painted on the stash and glint. */
+  private stashTint?: number
   private first = true
 
   constructor(
@@ -118,16 +128,28 @@ export class HomesteadLayer {
         p.img.setTexture(tex)
         p.tex = tex
       }
-      const scale = Math.min(spriteScale(LANES[a.lane].scale, view), column / MAX_ART_W)
-      const px = slotX(a.i, visible) * view.width
+      const scale = artifactScale(LANES[a.lane].scale, view, column, v.portrait)
+      let px = slotX(a.i, visible) * view.width
+      if (v.portrait) {
+        // The visible range is the whole screen width: clamp within it, in world units.
+        const left = visible[0] * view.width
+        const span = (visible[1] - visible[0]) * view.width
+        px = left + clampArtifactX(px - left, def.size[0] * scale, span)
+      }
       const py = LANES[a.lane].y * view.height
-      const depth = a.lane * 1000 + py - 1
+      // Overlapping buildings of one lane: the right one is drawn in front.
+      const depth = a.lane * 1000 + py - 1 + a.i * 0.01
       p.img
         .setOrigin(0.5, (def.ground + 1) / def.size[1])
         .setPosition(px, py)
         .setScale(scale)
         .setDepth(depth)
-      this.syncGlow(p, rule.glow, v.phase, def, px, py, scale, depth)
+      const lit = this.syncGlow(p, rule.glow, v.phase, def, px, py, scale)
+      const tint = lit ? NO_TINT : v.tint
+      if (p.tint !== tint) {
+        p.img.setTint(tint)
+        p.tint = tint
+      }
       this.syncSleepy(p, v.sleepers.has(key) ? v.sleepy : undefined)
     }
     for (const key of [...this.placed.keys()]) if (!seen.has(key)) this.drop(key)
@@ -168,11 +190,10 @@ export class HomesteadLayer {
     px: number,
     py: number,
     scale: number,
-    depth: number,
-  ): void {
+  ): boolean {
     if (!glowId || !GLOW_PHASES.includes(phase)) {
       p.glow?.setVisible(false)
-      return
+      return false
     }
     if (!p.glow) {
       // Season does not matter: the glow is fixed colours only.
@@ -187,7 +208,8 @@ export class HomesteadLayer {
       .setVisible(true)
       .setScale(scale)
       .setPosition(px + (lx - base.size[0] / 2) * scale, py + (ly - base.ground - 1) * scale)
-      .setDepth(depth - 0.5)
+      .setDepth(GLOW_DEPTH)
+    return true
   }
 
   private syncSleepy(p: Placed, glyph: string | undefined): void {
@@ -212,6 +234,11 @@ export class HomesteadLayer {
     const y = STASH_Y * view.height
     const scale = spriteScale(LANES[STASH_LANE].scale, view)
     this.stash ??= this.scene.add.image(0, 0, tex)
+    if (this.stashTint !== v.tint) {
+      this.stash.setTint(v.tint)
+      this.glint?.setTint(v.tint)
+      this.stashTint = v.tint
+    }
     this.stash
       .setTexture(tex)
       .setOrigin(0.5, (def.ground + 1) / def.size[1])
@@ -224,7 +251,7 @@ export class HomesteadLayer {
       return
     }
     const g = this.sprites['stash-glint']
-    this.glint ??= this.scene.add.image(0, 0, this.texture('stash-glint', v.season))
+    this.glint ??= this.scene.add.image(0, 0, this.texture('stash-glint', v.season)).setTint(v.tint)
     this.glint
       .setVisible(true)
       .setOrigin(0.5, (g.ground + 1) / g.size[1])
@@ -262,13 +289,22 @@ function lightCentre(def: ArtifactSprite): [number, number] {
 /** An acorn or glint icon over each resident in `carry` (the return show, spec 8.3). */
 export class CarryIcons {
   private readonly imgs = new Map<string, Phaser.GameObjects.Image>()
+  private tint = NO_TINT
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly icons: Record<string, IconDef>,
   ) {}
 
-  sync(residents: readonly Resident[], spriteOf: (i: number) => Phaser.GameObjects.Sprite): void {
+  sync(
+    residents: readonly Resident[],
+    spriteOf: (i: number) => Phaser.GameObjects.Sprite,
+    tint: number,
+  ): void {
+    if (tint !== this.tint) {
+      this.tint = tint
+      for (const img of this.imgs.values()) img.setTint(tint)
+    }
     residents.forEach((r, i) => {
       const load = r.state === 'carry' && !r.hidden ? r.errand?.load : undefined
       const img = this.imgs.get(r.id)
@@ -278,7 +314,7 @@ export class CarryIcons {
       }
       const tex = bufferTexture(this.scene, `icon:${load}`, () => composeIcon(this.icons[load]))
       const sp = spriteOf(i)
-      const icon = img ?? this.scene.add.image(0, 0, tex).setOrigin(0.5, 1)
+      const icon = img ?? this.scene.add.image(0, 0, tex).setOrigin(0.5, 1).setTint(this.tint)
       this.imgs.set(r.id, icon)
       icon
         .setTexture(tex)

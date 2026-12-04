@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { parseQuery, villageKind } from '@app/query'
+import { describe, it, expect, vi } from 'vitest'
+import { parseQuery, villageKind, withTestHook } from '@app/query'
 
 describe('parseQuery', () => {
   it('parses all params', () =>
@@ -76,9 +76,22 @@ describe('parseQuery', () => {
 })
 
 describe('spectate', () => {
-  it('is false for time and view settings only', () => {
-    expect(parseQuery('?at=2026-04-10T12:00&speed=60&debug=1&still=1').spectate).toBe(false)
+  it('is false for no parameters, debug, speed 1 and a bad at', () => {
     expect(parseQuery('').spectate).toBe(false)
+    expect(parseQuery('?debug=1').spectate).toBe(false)
+    expect(parseQuery('?speed=1').spectate).toBe(false)
+    expect(parseQuery('?at=garbage&still=0').spectate).toBe(false)
+  })
+  it.each(['?at=2026-01-15T22:00', '?speed=60', '?speed=3600', '?still=1'])(
+    'clock or frame link %s is true (it must not touch the save)',
+    (q) => expect(parseQuery(q).spectate).toBe(true),
+  )
+  it('withTestHook sets at/speed on a saved village only', () => {
+    const hook = { at: '2026-04-10T12:00', speed: 60 }
+    expect(withTestHook(parseQuery(''), hook)).toMatchObject({ at: hook.at, speed: 60 })
+    expect(withTestHook(parseQuery(''), { at: 'garbage', speed: -1 })).toEqual(parseQuery(''))
+    expect(withTestHook(parseQuery(''), undefined)).toEqual(parseQuery(''))
+    expect(withTestHook(parseQuery('?seed=1'), hook)).toEqual(parseQuery('?seed=1'))
   })
   it.each(['?n=3', '?seed=1', '?species=all', '?sheet=fox', '?duet=greet', '?demo=full'])(
     '%s is true',
@@ -92,14 +105,22 @@ describe('spectate', () => {
 })
 
 describe('villageKind', () => {
-  it('play is the saved village unless spectating', () => {
-    expect(villageKind('play', false, false)).toBe('saved')
-    expect(villageKind('play', false, true)).toBe('saved')
-    expect(villageKind('play', true, true)).toBe('spectator')
+  const never = (): boolean => {
+    throw new Error('probed')
+  }
+  it('play is the saved village and never probes the save', () => {
+    expect(villageKind('play', false, never)).toBe('saved')
   })
-  it('wallpaper is read-only only with a save and no spectate params', () => {
-    expect(villageKind('wallpaper', false, true)).toBe('readonly')
-    expect(villageKind('wallpaper', false, false)).toBe('spectator')
-    expect(villageKind('wallpaper', true, true)).toBe('spectator')
+  it('a spectator address never probes the save', () => {
+    expect(villageKind('play', true, never)).toBe('spectator')
+    expect(villageKind('wallpaper', true, never)).toBe('spectator')
+  })
+  it('wallpaper probes once: read-only with a save, spectator without', () => {
+    const yes = vi.fn(() => true)
+    const no = vi.fn(() => false)
+    expect(villageKind('wallpaper', false, yes)).toBe('readonly')
+    expect(villageKind('wallpaper', false, no)).toBe('spectator')
+    expect(yes).toHaveBeenCalledTimes(1)
+    expect(no).toHaveBeenCalledTimes(1)
   })
 })

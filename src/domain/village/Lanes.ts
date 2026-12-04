@@ -4,6 +4,13 @@ export const LANES = [
   { y: 0.82, scale: 1.2 },
 ] as const
 
+/** A view narrower than this many widths per height is a portrait (phone) screen. */
+export const PORTRAIT_RATIO = 1.2
+
+export function isPortrait(view: { width: number; height: number }): boolean {
+  return view.width / view.height < PORTRAIT_RATIO
+}
+
 export const X_RANGE: readonly [number, number] = [0.05, 0.95]
 
 export function clampX(x: number, range: readonly [number, number] = X_RANGE): number {

@@ -24,14 +24,18 @@ const overlap = (a: Box, b: Box): boolean =>
 const keys = (n: number): string[] => Array.from({ length: n }, (_, i) => `k${i}`)
 
 describe('buttonBox', () => {
-  it.each(VIEWS)('is touch-sized, inside the view, 12 px from the bottom-right (%o)', (v) => {
+  it.each(VIEWS)('is touch-sized, inside the view, 12 px from the right (%o)', (v) => {
     const b = buttonBox(v)
     expect(b.key).toBe('button')
     expect(b.w).toBeGreaterThanOrEqual(MIN_TOUCH)
     expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
     expect(inside(b, v)).toBe(true)
     expect(v.width - (b.x + b.w)).toBe(12)
-    expect(v.height - (b.y + b.h)).toBe(12)
+  })
+
+  it('sits bottom-right on a wide screen and top-right on a phone', () => {
+    expect(buttonBox(WIDE)).toEqual({ key: 'button', x: 1860, y: 1020, w: 48, h: 48 })
+    expect(buttonBox(PHONE)).toEqual({ key: 'button', x: 330, y: 60, w: 48, h: 48 })
   })
 })
 
@@ -61,10 +65,20 @@ describe('layoutRow', () => {
     expect(lines(WIDE)).toBe(1)
   })
 
-  it('sits at the bottom', () => {
+  it('sits at the bottom on a wide screen', () => {
     const v = WIDE
     const row = layoutRow(keys(2), v, buttonBox(v))
     for (const b of row) expect(b.y + b.h).toBe(v.height - 12)
+    for (const b of layoutRow(keys(8), v, buttonBox(v))) expect(b.y + b.h).toBe(1068)
+  })
+
+  it('on a phone starts level with the button and adds lines downwards', () => {
+    const six = layoutRow(keys(6), PHONE, buttonBox(PHONE))
+    expect(six.map((b) => b.x)).toEqual([73, 137, 201, 73, 137, 201])
+    expect(six.map((b) => b.y)).toEqual([60, 60, 60, 132, 132, 132])
+    const eight = layoutRow(keys(8), PHONE, buttonBox(PHONE))
+    expect(eight.map((b) => b.x)).toEqual([41, 105, 169, 233, 41, 105, 169, 233])
+    expect(eight.map((b) => b.y)).toEqual([60, 60, 60, 60, 132, 132, 132, 132])
   })
 
   it('is empty without items', () => {
@@ -139,23 +153,38 @@ describe('clearOf', () => {
     return out
   }
 
-  it('gives every slot on a 390x844 phone a 44x44 area the leaf button does not cover', () => {
+  it('keeps the phone menu row and button off every slot', () => {
     const button = buttonBox(PHONE)
+    const slots = grounds(PHONE).map((g) => slotBox(g.key, g.x, g.y))
+    expect(slots).toHaveLength(15)
+    for (const n of [6, 8])
+      for (const item of layoutRow(keys(n), PHONE, button))
+        for (const s of slots) expect(overlap(item, s)).toBe(false)
+    for (const s of slots) expect(overlap(button, s)).toBe(false)
+    const corner = slotBox('slot:2:4', 351, 793.36)
+    expect(clearOf(corner, button)).toEqual({ key: 'slot:2:4', x: 327, y: 751.36, w: 48, h: 48 })
+  })
+
+  // A control over the bottom-right corner, where the leaf button used to sit on phones.
+  const CORNER: Box = { key: 'button', x: 330, y: 784, w: 48, h: 48 }
+
+  it('gives every slot on a 390x844 phone a 44x44 area a corner control does not cover', () => {
     for (const g of grounds(PHONE)) {
-      const b = clearOf(slotBox(g.key, g.x, g.y), button)
-      expect(overlap(b, button)).toBe(false)
+      const b = clearOf(slotBox(g.key, g.x, g.y), CORNER)
+      expect(overlap(b, CORNER)).toBe(false)
       expect(b.w).toBeGreaterThanOrEqual(MIN_TOUCH)
       expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
       expect(inside(b, PHONE)).toBe(true)
     }
+    const g = grounds(PHONE).find((s) => s.key === 'slot:2:4')!
+    expect(overlap(slotBox(g.key, g.x, g.y), CORNER)).toBe(true)
   })
 
   it('also clears a building box on a covered slot', () => {
-    const button = buttonBox(PHONE)
     const g = grounds(PHONE).find((s) => s.key === 'slot:2:4')!
     const bounds = { x: g.x - 30, y: g.y - 60, w: 60, h: 60 }
-    const b = clearOf(slotBox('artifact:2:4', g.x, g.y, bounds), button)
-    expect(overlap(b, button)).toBe(false)
+    const b = clearOf(slotBox('artifact:2:4', g.x, g.y, bounds), CORNER)
+    expect(overlap(b, CORNER)).toBe(false)
     expect(b.h).toBeGreaterThanOrEqual(MIN_TOUCH)
   })
 
