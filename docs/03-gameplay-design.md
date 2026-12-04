@@ -148,7 +148,7 @@
 - 구현(M2c): 스킨마다 `data/sprites/skins/<id>.json` 한 파일에 리그 6종의 위치(`rigs`)와 자기 색(`colors`)을 두고, 종족·변형·스킨 조합마다 한 번만 합성해 캐시한다. **해금은 한 번, 입히는 수는 무제한**이고 25종 전부 입을 수 있다.
 
 ## M3a 구현: 챕터와 유물 (수치는 `data/economy.json`·`data/story/relics.json` 이 기준)
-설계 상세는 `docs/superpowers/specs/2026-12-04-m3a-chapters-relics-design.md`, 시뮬 결과는 `docs/metrics/M3a.md`. 이 조각은 `feat/m3a-chapters` 에 있고 병합·배포 전이며 사장님 확인 대기다(유물·챕터 글도 Claude 가 쓴 것, 검수 대기). 코드의 `artifact` 는 건물이라, 02 문서의 "아티팩트 발굴"은 **유물**(`relic`, 화면 문구는 "오래된 물건")이라 부른다.
+설계 상세는 `docs/superpowers/specs/2026-12-04-m3a-chapters-relics-design.md`, 시뮬 결과는 `docs/metrics/M3a.md`. 이 조각은 2026-12-05 에 main 에 병합·배포했다(PR #10). Claude 가 정한 것은 사장님 확인 대기다(유물·챕터 글도 Claude 가 쓴 것, 검수 대기). 코드의 `artifact` 는 건물이라, 02 문서의 "아티팩트 발굴"은 **유물**(`relic`, 화면 문구는 "오래된 물건")이라 부른다.
 
 **이야기가 도는 마을**은 규칙이 있는 저장된 마을이고 플레이 모드이며 정지·시트·쇼케이스·듀엣 화면이 아닌 마을이다. 챕터 점검·유물 굴림·멈춤·챕터 이름·도감은 여기서만 일어난다(구경 마을·저장 없는 월페이퍼는 그대로, 저장이 있는 월페이퍼는 `story` 를 들고만 있다).
 
