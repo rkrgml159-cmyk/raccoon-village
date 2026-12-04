@@ -1,0 +1,26 @@
+{
+  "id": "relic-speaker",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "B": "#8a5a34",
+    "b": "#5e3c22",
+    "S": "#b8845a",
+    "C": "#3a3a40",
+    "c": "#6a6a74"
+  },
+  "rows": [
+    ".DDDDDDDDDD.",
+    ".DSSSSSSSbD.",
+    ".DSBBDDBBbD.",
+    ".DSBBDDBBbD.",
+    ".DSBBBBBBbD.",
+    ".DSBDDDDBbD.",
+    ".DSDcCCcDbD.",
+    ".DSDCDDCDbD.",
+    ".DSDCDDCDbD.",
+    ".DSDcCCcDbD.",
+    ".DSbDDDDbbD.",
+    ".DDDDDDDDDD."
+  ]
+}

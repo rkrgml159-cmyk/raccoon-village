@@ -1,0 +1,26 @@
+{
+  "id": "relic-keys",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "G": "#d8b048",
+    "g": "#9a7a2a",
+    "S": "#f4e0a0",
+    "M": "#b0b4b8",
+    "m": "#70747a"
+  },
+  "rows": [
+    "...DDDD.....",
+    "..D....D....",
+    "..D....D....",
+    "...DDDD.....",
+    ".DGGD.DMMD..",
+    ".DSgD.DMmD..",
+    ".DGgD..DMmD.",
+    "..DgD...DmD.",
+    "..DgDD..DmD.",
+    "..DgGD..DmmD",
+    "..DgDD..DmDD",
+    "..DDD...DDD."
+  ]
+}

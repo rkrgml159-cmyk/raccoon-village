@@ -1,0 +1,25 @@
+{
+  "id": "relic-id-card",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "W": "#f0ece0",
+    "w": "#c0b8a8",
+    "B": "#4a8ac0",
+    "k": "#8a7a6a"
+  },
+  "rows": [
+    "....DDDD....",
+    "...D....D...",
+    "...D....D...",
+    "..DDDDDDDD..",
+    "..DWWDDWwD..",
+    "..DBBBBBBD..",
+    "..DWkkWWwD..",
+    "..DWkkWwwD..",
+    "..DWWWWWwD..",
+    "..DWwwwWwD..",
+    "..DwwwwwwD..",
+    "..DDDDDDDD.."
+  ]
+}

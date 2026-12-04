@@ -1,0 +1,25 @@
+{
+  "id": "relic-wristwatch",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "F": "#f4ecd8",
+    "f": "#c8bca0",
+    "L": "#7a5236",
+    "l": "#523621"
+  },
+  "rows": [
+    "....DLlD....",
+    "....DLlD....",
+    "...DDDDDD...",
+    "..DFFFFFfD..",
+    ".DFFFFFDffD.",
+    ".DFFFFDFffD.",
+    ".DFFFDFFffD.",
+    ".DFFFFFFffD.",
+    "..DFfffffD..",
+    "...DDDDDD...",
+    "....DLlD....",
+    "....DLlD...."
+  ]
+}

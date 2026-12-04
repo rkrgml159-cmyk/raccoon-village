@@ -1,0 +1,25 @@
+{
+  "id": "relic-signal-lens",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "K": "#4a4a52",
+    "R": "#e04838",
+    "r": "#a02a22",
+    "S": "#ffb0a0"
+  },
+  "rows": [
+    "..DDDDDDDD..",
+    ".DKKKKKKKKD.",
+    "DKKKDDDDKKKD",
+    "DKKDSSRRDKKD",
+    "DKDSRRRRrDKD",
+    "DKDRRRRRrDKD",
+    "DKDRRRRRrDKD",
+    "DKDRRRRrrDKD",
+    ".DKDrrrrDKD.",
+    "..DKDDDDKD..",
+    "...DKKKKD...",
+    "....DDDD...."
+  ]
+}

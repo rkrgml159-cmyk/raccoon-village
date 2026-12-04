@@ -1,0 +1,25 @@
+{
+  "id": "relic-coin",
+  "size": [12, 12],
+  "colors": {
+    "D": "#1e1a17",
+    "G": "#d8b048",
+    "g": "#9a7a2a",
+    "S": "#f4e0a0",
+    "h": "#b8902e"
+  },
+  "rows": [
+    "............",
+    "...DDDDDD...",
+    "..DSSGGGgD..",
+    ".DSGGhhGGgD.",
+    ".DSGhhhhGgD.",
+    ".DGGhhhhhgD.",
+    ".DGGhhhGGgD.",
+    ".DGGGhhGGgD.",
+    ".DGGhhhhggD.",
+    "..DggggggD..",
+    "...DDDDDD...",
+    "............"
+  ]
+}
