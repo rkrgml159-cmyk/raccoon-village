@@ -218,7 +218,7 @@ test('two taps on the den item inside one frame build one den', async ({ page })
 })
 
 test('two hours away: more stock and carriers who finish', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(150_000)
   const raw = await demoSave(page, 2 * HOUR)
   const before = (JSON.parse(raw) as Snap).inventory.acorn
   await putSave(page, raw)
@@ -227,7 +227,8 @@ test('two hours away: more stock and carriers who finish', async ({ page }) => {
   const carrying = (): Promise<number> =>
     page.evaluate(() => window.__rv!.residents.filter((r) => r.state === 'carry').length)
   await expect.poll(carrying, { timeout: 3_000 }).toBeGreaterThan(0)
-  await expect.poll(carrying, { timeout: 20_000 }).toBe(0)
+  // A carry lasts `carry.ms` of frame time; a headless page runs frames slower than the clock.
+  await expect.poll(carrying, { timeout: 5 * economy.carry.ms }).toBe(0)
 })
 
 test('a broken save: a new village, the text kept aside, no console error', async ({ page }) => {
@@ -490,6 +491,33 @@ test('the wallpaper follows a save in place: no rebuild, residents only walk', a
   expect(await mark()).toBe(true)
   expect(after).toHaveLength(before.length)
   after.forEach((x, i) => expect(Math.abs(x - before[i])).toBeLessThanOrEqual(walked))
+  expect(errors).toEqual([])
+})
+
+test('the wallpaper rebuilds for another village saved by another tab', async ({
+  page,
+  context,
+}) => {
+  await openAt(page, ROOT)
+  await expect.poll(() => stored(page)).not.toBeNull()
+  const w = await context.newPage()
+  const errors = watchErrors(w)
+  await openAt(w, `${ROOT}w/`)
+  expect(await w.evaluate(() => window.__rv!.residents.length)).toBe(1)
+  // A rebuild replaces window.__rv, so a mark left on it tells whether the scene restarted.
+  await w.evaluate(() => ((window.__rv as unknown as { mark?: boolean }).mark = true))
+  const other = await context.newPage()
+  await open(other, `${ROOT}?demo=full&seed=2&at=${AT}`)
+  const snap = await other.evaluate(() => window.__rv!.snapshot())
+  const raw = JSON.stringify({ ...snap, savedAt: Date.now() })
+  await other.evaluate(([k, v]) => localStorage.setItem(k, v), [KEY, raw] as const)
+  await expect.poll(() => w.evaluate(() => window.__rv?.residents.length)).toBe(12)
+  expect(await w.evaluate(() => (window.__rv as unknown as { mark?: boolean }).mark ?? false)).toBe(
+    false,
+  )
+  expect(await w.evaluate(() => window.__rv!.village)).toBe('readonly')
+  await w.waitForTimeout(3_000)
+  expect(await stored(w)).toBe(raw)
   expect(errors).toEqual([])
 })
 
