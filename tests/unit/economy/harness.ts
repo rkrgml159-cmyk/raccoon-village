@@ -19,6 +19,9 @@ import { fromSnapshot, parseSnapshot, toSnapshot, type SaveCatalog } from '@doma
 import { unlock, wear, type SkinDef } from '@domain/skins/Skins'
 import { createHomeVillage, invite, type JoinInput } from '@domain/village/Joining'
 import { pet, stepVillage, type SimEnv, type VillageState } from '@domain/village/Simulation'
+import { advanceChapter, ensureStory, type Chapter } from '@domain/story/Story'
+import { rollBuildRelic } from '@domain/story/Relics'
+import type { Season } from '@domain/time/DateContext'
 
 export interface DayLog {
   day: number
@@ -159,15 +162,24 @@ function buyOne(state: VillageState, rules: EconomyRules): Homestead | undefined
   return undefined
 }
 
-/** Pets everyone it can, invites while it can, buys until nothing is left, unlocks and wears skins. */
+const petAll = (state: VillageState, nowMs: number, rules: EconomyRules): VillageState => {
+  let s = state
+  for (const r of s.residents) s = pet(s, r.id, nowMs, rules).state
+  return s
+}
+
+/**
+ * Pets everyone it can, invites while it can, buys until nothing is left, unlocks and wears skins.
+ * `after` runs after every invite and every purchase.
+ */
 function act(
   state: VillageState,
   nowMs: number,
   rules: EconomyRules,
   heartWaits: Set<number>,
+  after: (s: VillageState) => VillageState = (x) => x,
 ): VillageState {
-  let s = state
-  for (const r of s.residents) s = pet(s, r.id, nowMs, rules).state
+  let s = petAll(state, nowMs, rules)
   for (;;) {
     const joined = invite(s, JOIN, envFor(rules), rules)
     if (typeof joined === 'string') {
@@ -175,9 +187,9 @@ function act(
       if (joined === 'short') heartWaits.add(s.home.joins + 1)
       break
     }
-    s = joined.state
+    s = after(joined.state)
   }
-  for (let h = buyOne(s, rules); h; h = buyOne(s, rules)) s = { ...s, home: h }
+  for (let h = buyOne(s, rules); h; h = buyOne(s, rules)) s = after({ ...s, home: h })
   const locked = Object.keys(rules.skins)
     .filter((id) => !s.home.unlockedSkins.includes(id))
     .sort((a, b) => rules.skins[a] - rules.skins[b])
@@ -225,35 +237,131 @@ export function runPlayer(
   days: number,
   rules: EconomyRules,
 ): { days: DayLog[]; at10min: DayLog; heartWaits: number[] } {
-  const env = envFor(rules)
+  return visit(seed, days, rules, {
+    start: createHomeVillage(seed, JOIN, rules),
+    env: envFor(rules),
+    act: (s, nowMs, heartWaits) => act(s, nowMs, rules, heartWaits),
+    log: (day, s) => logOf(day, s, rules),
+  })
+}
+
+/** What the visit loop asks of its player. `day`, `visit`, `t` place an act on the story clock. */
+interface Player<L> {
+  start: VillageState
+  env: SimEnv
+  act: (
+    s: VillageState,
+    nowMs: number,
+    heartWaits: Set<number>,
+    day: number,
+    visit: number,
+    t: number,
+  ) => VillageState
+  log: (day: number, s: VillageState) => L
+}
+
+/** The visits of spec 4.3, shared by `runPlayer` and `runStory`. */
+function visit<L>(
+  seed: number,
+  days: number,
+  rules: EconomyRules,
+  player: Player<L>,
+): { days: L[]; at10min: L; heartWaits: number[] } {
+  const { env } = player
   const rng = mulberry32(seed)
-  let s = createHomeVillage(seed, JOIN, rules)
+  let s = player.start
   let now = 0
-  let at10min: DayLog | undefined
+  let at10min: L | undefined
   const heartWaits = new Set<number>()
-  const logs: DayLog[] = []
+  const logs: L[] = []
   for (let day = 1; day <= days; day++) {
     const visits = day === 1 ? [20 * MIN] : [10 * MIN, 10 * MIN]
-    for (const length of visits) {
+    for (const [v, length] of visits.entries()) {
       if (now > 0) {
         s = applyOffline(reopen(s, rules), GAP_MS, rules, rng).state
         now += GAP_MS
       }
       for (let t = 0; t < length; t += DT) {
-        if (t % ACT_EVERY_MS === 0) s = act(s, now, rules, heartWaits)
+        if (t % ACT_EVERY_MS === 0) s = player.act(s, now, heartWaits, day, v, t)
         s = stepVillage(s, DT, env, rng).state
         now += DT
-        if (day === 1 && t + DT === 10 * MIN) at10min = logOf(1, s, rules)
+        if (day === 1 && t + DT === 10 * MIN) at10min = player.log(1, s)
       }
-      s = act(s, now, rules, heartWaits)
+      s = player.act(s, now, heartWaits, day, v, length)
     }
-    logs.push(logOf(day, s, rules))
+    logs.push(player.log(day, s))
   }
   return {
     days: logs,
-    at10min: at10min ?? logOf(1, s, rules),
+    at10min: at10min ?? player.log(1, s),
     heartWaits: [...heartWaits].sort((a, b) => a - b),
   }
+}
+
+/** The story's season in the harness (the sim has no calendar; one season keeps chapter 3 on time). */
+export const STORY_SEASON: Season = 'winter'
+
+/** Story clock: a real day is 24 hours, the second visit of a day starts 12 hours in. */
+export const wallMs = (day: number, visit: number, t: number): number =>
+  (day - 1) * 86_400_000 + visit * 43_200_000 + t
+
+export interface StoryDayLog extends DayLog {
+  chapter: Chapter
+  relics: number
+}
+
+/**
+ * `runPlayer` with the story on: chapters advance on the story clock and building rolls relics.
+ * `buy: false` only pets (no invites, purchases or skins).
+ */
+export function runStory(
+  seed: number,
+  days: number,
+  rules: EconomyRules,
+  opts: { start?: VillageState; buy?: boolean } = {},
+): { days: StoryDayLog[]; heartWaits: number[] } {
+  const start = ensureStory(opts.start ?? createHomeVillage(seed, JOIN, rules), {
+    now: 0,
+    season: STORY_SEASON,
+  })
+  const { days: logs, heartWaits } = visit(seed, days, rules, {
+    start,
+    env: { ...envFor(rules), relics: RELICS },
+    act: (s, nowMs, waits, day, v, t) => {
+      const tick = (x: VillageState): VillageState =>
+        x.story
+          ? {
+              ...x,
+              story: advanceChapter(x.story, x.home, {
+                now: wallMs(day, v, t),
+                season: STORY_SEASON,
+              }),
+            }
+          : x
+      const after = (x: VillageState): VillageState => tick(rollBuildRelic(x, rules, RELICS).state)
+      return tick(opts.buy === false ? petAll(s, nowMs, rules) : act(s, nowMs, rules, waits, after))
+    },
+    log: (day, s) => ({
+      ...logOf(day, s, rules),
+      chapter: s.story?.chapter ?? 0,
+      relics: s.story?.relics.length ?? 0,
+    }),
+  })
+  return { days: logs, heartWaits }
+}
+
+/** `fullVillage` with every decoration built, its story begun: chapter 2, the spoon found. */
+export function completeVillage(seed: number, rules: EconomyRules): VillageState {
+  const s = fullVillage(seed, rules)
+  const decor: Artifact[] = [
+    { kind: 'bench', lane: 1, i: 1, spent: 0 },
+    { kind: 'bench', lane: 1, i: 3, spent: 0 },
+    { kind: 'lantern', lane: 2, i: 0, spent: 0 },
+    { kind: 'lantern', lane: 2, i: 2, spent: 0 },
+    { kind: 'tunnel', lane: 0, i: 4, spent: 0 },
+  ]
+  const done = { ...s, home: { ...s.home, artifacts: [...s.home.artifacts, ...decor] } }
+  return ensureStory(done, { now: 0, season: STORY_SEASON })
 }
 
 /** Average gain per hour of `state` left on for `hours`: no petting, no buying. */
