@@ -14,6 +14,7 @@ import type { SlotRef } from '../homestead/Slots'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
+import { isHushed } from '../story/Hush'
 import { pickRelic, relicChance } from '../story/Relics'
 import { addRelic, type StoryState } from '../story/Story'
 import type { RelicDef } from '../story/RelicData'
@@ -81,6 +82,8 @@ export interface VillageState {
   home: Homestead
   /** Absent in spectator, demo and test villages: they behave as before. */
   story?: StoryState
+  /** The first beast or human just joined: the others stand still until `realMs` reaches `until`. Never saved. */
+  hush?: { id: string; until: number }
 }
 
 export interface SimEnv {
@@ -173,6 +176,7 @@ function cloneState(s: VillageState): VillageState {
     // Homestead updates always build new objects, so sharing the reference is safe.
     home: s.home,
     ...(s.story ? { story: s.story } : {}),
+    ...(s.hush ? { hush: s.hush } : {}),
   }
 }
 
@@ -361,6 +365,7 @@ export function stepVillage(
   s.simMs += simDt
   s.realMs += dtMs
   if (rules) s.home = regenStock(s.home, simDt, rules)
+  if (s.hush && s.realMs >= s.hush.until) delete s.hush
 
   // (2) duets
   const released = new Set<string>()
@@ -385,6 +390,12 @@ export function stepVillage(
   for (let i = 0; i < s.residents.length; i++) {
     const before = s.residents[i]
     if (before.state === 'duet' || released.has(before.id)) continue
+    if (isHushed(s, before)) {
+      // Everything stays (place, state, time left, errand); only the head turns to the newcomer.
+      const to = index.has(s.hush!.id) ? res(s.hush!.id).x : before.x
+      s.residents[i] = { ...before, facing: faceToward(before.x, to, before.facing) }
+      continue
+    }
     const m = s.minds[before.id]
     const profile = env.profileOf(before.species)
     if (HOME_ACTS.includes(before.state)) {
@@ -462,6 +473,7 @@ export function stepVillage(
       const b = res(cur.targetId)
       if (inReach(cur.x, b.x)) {
         if (
+          !s.hush &&
           s.duets.length < MAX_DUETS &&
           b.state !== 'duet' &&
           b.state !== 'sleep' &&
@@ -498,6 +510,8 @@ export function stepVillage(
 
   // (5) need icons
   for (const r of s.residents) {
+    // No balloons during the hush; a need still high afterwards shows then.
+    if (isHushed(s, r)) continue
     const m = s.minds[r.id]
     const { fire, shown } = needIcons(m.needs, m.iconShown)
     m.iconShown = shown

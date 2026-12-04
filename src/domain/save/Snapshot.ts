@@ -245,6 +245,8 @@ export function followSnapshot(
   // The save's story or none: ours may be stale like the hearts above.
   if (loaded.story) next.story = loaded.story
   else delete next.story
+  // The hush is not saved, so it does not follow either (spec 9).
+  delete next.hush
   return next
 }
 

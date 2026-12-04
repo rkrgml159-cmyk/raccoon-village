@@ -868,4 +868,9 @@ describe('following a save keeps the save as the truth (spec 9)', () => {
       ensureStory(fromSnapshot(bare, RANGE), CLOCK).story,
     )
   })
+  it('a follow does not carry the hush', () => {
+    const cur = { ...village(), hush: { id: 'raccoon-1', until: 99_999 } }
+    const next = followSnapshot(cur, toSnapshot(cur, RANGE, SAVED_AT), RANGE)!
+    expect(Object.hasOwn(next, 'hush')).toBe(false)
+  })
 })
