@@ -83,8 +83,8 @@ export function withTestHook(parsed: BootOptions, hook: TestHook | undefined): B
 
 export type VillageKind = 'saved' | 'readonly' | 'spectator'
 
-export function villageKind(mode: Mode, spectate: boolean, hasSave: boolean): VillageKind {
+export function villageKind(mode: Mode, spectate: boolean, hasSave: () => boolean): VillageKind {
   if (spectate) return 'spectator'
   if (mode === 'play') return 'saved'
-  return hasSave ? 'readonly' : 'spectator'
+  return hasSave() ? 'readonly' : 'spectator'
 }

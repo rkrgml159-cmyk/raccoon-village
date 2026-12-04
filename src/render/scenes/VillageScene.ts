@@ -29,6 +29,7 @@ import { sleeperSlots, stashShown } from '@domain/homestead/Homestead'
 import type { Owner } from '@domain/save/Ownership'
 import { fromSnapshot, toSnapshot } from '@domain/save/Snapshot'
 import type { SceneApi } from '@app/session'
+import { RebuildGate } from '@domain/save/RebuildGate'
 import { scriptFor, facesLeft, sitOffset } from '@domain/social/DuetScript'
 import { DUET_TYPES, type DuetType } from '@domain/social/types'
 import { BubbleQueue, BUBBLE_TTL, type Bubble } from '@domain/speech/Bubbles'
@@ -141,7 +142,7 @@ export class VillageScene extends Phaser.Scene {
   private skinKeys: string[] = []
   private skinsSeen?: VillageState['home']['skins']
   /** `restart(snap)` already put the loaded village in `sim`; the next create keeps it. */
-  private keepSim = false
+  private readonly rebuild = new RebuildGate()
   private decor: DecorState = { mode: 'off' }
   private decorLayer?: DecorLayer
   private owner?: Owner
@@ -286,7 +287,7 @@ export class VillageScene extends Phaser.Scene {
 
   update(_t: number, dt: number): void {
     const { deps } = this
-    if (this.keepSim) return // a restart is queued: sprites still belong to the old village
+    if (this.rebuild.pending) return // a restart is queued: sprites still belong to the old village
     const still = deps.opts.still || this.showcase || this.duetMode
     const sheet = this.sheetSprites.length > 0
     if (!sheet) this.syncResidentSprites()
@@ -377,7 +378,7 @@ export class VillageScene extends Phaser.Scene {
    * which shows a heart once the thought is gone and asks the session to save.
    */
   private tapResident(i: number, p: Phaser.Input.Pointer): void {
-    if (this.keepSim) return // a restart is queued: index i belongs to the old village
+    if (this.rebuild.pending) return // a restart is queued: index i belongs to the old village
     // The decor button, row and slot marks lie over the residents; their taps are the layer's.
     if (this.decorLayer?.controlAt(p.x, p.y)) return
     const r = this.residents[i]
@@ -660,7 +661,7 @@ export class VillageScene extends Phaser.Scene {
   private makeSim(): void {
     const seed = this.deps.opts.seed ?? 0
     let state: VillageState
-    if (this.keepSim) {
+    if (this.rebuild.take()) {
       state = this.sim
       this.rules = this.deps.rules
     } else if (this.duetMode || this.showcase) {
@@ -674,7 +675,6 @@ export class VillageScene extends Phaser.Scene {
       state = made.state
       this.rules = made.rules
     }
-    this.keepSim = false
     this.setSim(state)
   }
 
@@ -941,8 +941,7 @@ export class VillageScene extends Phaser.Scene {
       restart: (snap) => {
         // The state changes now, so a reward or save right after this call sees the new village.
         this.setSim(fromSnapshot(snap, this.visible))
-        if (this.keepSim) return // one restart is already queued; it will build this newer village
-        this.keepSim = true
+        if (!this.rebuild.request()) return // one restart is already queued; it will build this newer village
         this.scene.restart()
       },
       reward: (elapsedMs) => {

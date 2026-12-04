@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { parseQuery, villageKind, withTestHook } from '@app/query'
 
 describe('parseQuery', () => {
@@ -105,14 +105,22 @@ describe('spectate', () => {
 })
 
 describe('villageKind', () => {
-  it('play is the saved village unless spectating', () => {
-    expect(villageKind('play', false, false)).toBe('saved')
-    expect(villageKind('play', false, true)).toBe('saved')
-    expect(villageKind('play', true, true)).toBe('spectator')
+  const never = (): boolean => {
+    throw new Error('probed')
+  }
+  it('play is the saved village and never probes the save', () => {
+    expect(villageKind('play', false, never)).toBe('saved')
   })
-  it('wallpaper is read-only only with a save and no spectate params', () => {
-    expect(villageKind('wallpaper', false, true)).toBe('readonly')
-    expect(villageKind('wallpaper', false, false)).toBe('spectator')
-    expect(villageKind('wallpaper', true, true)).toBe('spectator')
+  it('a spectator address never probes the save', () => {
+    expect(villageKind('play', true, never)).toBe('spectator')
+    expect(villageKind('wallpaper', true, never)).toBe('spectator')
+  })
+  it('wallpaper probes once: read-only with a save, spectator without', () => {
+    const yes = vi.fn(() => true)
+    const no = vi.fn(() => false)
+    expect(villageKind('wallpaper', false, yes)).toBe('readonly')
+    expect(villageKind('wallpaper', false, no)).toBe('spectator')
+    expect(yes).toHaveBeenCalledTimes(1)
+    expect(no).toHaveBeenCalledTimes(1)
   })
 })

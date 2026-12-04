@@ -85,6 +85,7 @@ describe('move', () => {
     expect(move(h, at(1, 0), at(1, 1))).toBe('invalid')
     expect(move(h, at(0, 0), at(0, 5))).toBe('invalid')
     expect(move(h, at(0, 7), at(0, 4))).toBe('invalid')
+    expect(move(h, at(0, 0), at(0, 0))).toBe('occupied')
   })
 })
 

@@ -54,6 +54,7 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
   const docL = new Map<string, () => void>()
   const winL = new Map<string, (e?: { persisted: boolean }) => void>()
   const intervals = new Map<number, () => void>()
+  const delays: number[] = []
   let nextId = 1
   const doc = {
     hidden: false,
@@ -67,7 +68,8 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
       addEventListener: ((t: string, l: (e?: { persisted: boolean }) => void) =>
         void winL.set(t, l)) as never,
       removeEventListener: ((t: string) => void winL.delete(t)) as never,
-      setInterval: ((cb: () => void) => {
+      setInterval: ((cb: () => void, ms: number) => {
+        delays.push(ms)
         intervals.set(nextId, cb)
         return nextId++
       }) as never,
@@ -87,6 +89,7 @@ function setup(kind: 'saved' | 'readonly', stored: string | null, now = T0 + HOU
     external: () => externalCb?.(),
     tick: () => intervals.forEach((cb) => cb()),
     intervals,
+    delays,
     listeners: () => docL.size + winL.size + intervals.size + (externalCb ? 1 : 0),
     hide: () => {
       doc.hidden = true
@@ -152,6 +155,22 @@ describe('Session (saved)', () => {
     t.session.initial()
     t.session.attach(t.api)
     t.session.changed()
+    expect(t.writes()).toBe(2)
+  })
+  it('asks for one interval, every 30 s', () => {
+    const t = setup('saved', null)
+    t.session.initial()
+    t.session.attach(t.api)
+    expect(t.delays).toEqual([30_000])
+  })
+  it('a hidden pageshow(true) does not take the save back', () => {
+    const t = setup('saved', null)
+    t.session.initial()
+    t.session.attach(t.api)
+    t.pagehide()
+    t.doc.hidden = true
+    t.pageshow(true)
+    t.tick()
     expect(t.writes()).toBe(2)
   })
   it('the 30 s timer saves', () => {
