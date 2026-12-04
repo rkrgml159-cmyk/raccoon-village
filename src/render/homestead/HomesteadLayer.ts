@@ -9,15 +9,13 @@ import { composeIcon, type IconDef } from '@domain/sprites/Icon'
 import type { SceneDef } from '@domain/sprites/types'
 import type { Phase, Season } from '@domain/time/DateContext'
 import { LANES } from '@domain/village/Lanes'
-import { spriteScale } from '../spriteScale'
+import { artifactScale, clampArtifactX, spriteScale } from '../spriteScale'
 
 const FADE_MS = 250
 const STASH_Y = 0.77
 const STASH_DEPTH = 1999
 /** The stash stands between lanes 1 and 2; it is drawn at the middle lane's scale. */
 const STASH_LANE = 1
-/** Widest building picture (den-3): a building never grows past one column (portrait, spec 5.1). */
-const MAX_ART_W = 48
 const GLOW_PHASES: readonly Phase[] = ['dusk', 'night']
 /** The glow lights up the lamp: the centre of these fixed roles in the base picture. */
 const LIGHT_ROLES = ['L', 'l']
@@ -83,6 +81,8 @@ export interface HomesteadView {
   sleepy: string
   /** Night grey for buildings, stash and glint (`actorTint`). */
   tint: number
+  /** Portrait phone: buildings at the residents' scale, kept inside the screen's left and right. */
+  portrait: boolean
 }
 
 /**
@@ -128,10 +128,17 @@ export class HomesteadLayer {
         p.img.setTexture(tex)
         p.tex = tex
       }
-      const scale = Math.min(spriteScale(LANES[a.lane].scale, view), column / MAX_ART_W)
-      const px = slotX(a.i, visible) * view.width
+      const scale = artifactScale(LANES[a.lane].scale, view, column, v.portrait)
+      let px = slotX(a.i, visible) * view.width
+      if (v.portrait) {
+        // The visible range is the whole screen width: clamp within it, in world units.
+        const left = visible[0] * view.width
+        const span = (visible[1] - visible[0]) * view.width
+        px = left + clampArtifactX(px - left, def.size[0] * scale, span)
+      }
       const py = LANES[a.lane].y * view.height
-      const depth = a.lane * 1000 + py - 1
+      // Overlapping buildings of one lane: the right one is drawn in front.
+      const depth = a.lane * 1000 + py - 1 + a.i * 0.01
       p.img
         .setOrigin(0.5, (def.ground + 1) / def.size[1])
         .setPosition(px, py)

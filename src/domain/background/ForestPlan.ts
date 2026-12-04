@@ -107,6 +107,18 @@ function skyLum(sky: SkyColors): number {
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255
 }
 
+/** Portrait: the front layer's ground line sits this far down the visible view. */
+const FRONT_VIEW_Y = 0.98
+
+/**
+ * Ground line (view-relative px) of the front layer on a zoomed (portrait) screen: near the
+ * visible bottom, and low enough that its tallest tile (`tallestPx` high) tops out at the front
+ * lane's ground (`frontLaneY`) instead of hiding residents and buildings standing there.
+ */
+export function frontBaseY(viewH: number, frontLaneY: number, tallestPx: number): number {
+  return Math.max(viewH * FRONT_VIEW_Y, frontLaneY + tallestPx)
+}
+
 /** Renders a tile's pixel map to RGBA using a season palette; '.' stays transparent. */
 export function paintTile(tile: TileDef, palette: Record<string, string>): FrameBuffer {
   const map = parsePixelMap(tile.rows, tile.size, TILE_ROLES)

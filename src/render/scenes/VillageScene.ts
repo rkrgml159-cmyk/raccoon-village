@@ -37,7 +37,7 @@ import { pickThought } from '@domain/speech/Thoughts'
 import { bestBand, pickDreamy, pushRecent } from '@domain/speech/Recent'
 import type { VillageInput } from '@domain/village/Village'
 import { showcaseLayout } from '@domain/village/Showcase'
-import { LANES, clampX, remapX, toScreen } from '@domain/village/Lanes'
+import { LANES, clampX, isPortrait, remapX, toScreen } from '@domain/village/Lanes'
 import { resolveVariant } from '@domain/sprites/Palette'
 import { SkyBlender, getSky } from '@domain/sky/SkyPalette'
 import { actorTint } from '@domain/background/ForestPlan'
@@ -68,7 +68,6 @@ import { spriteScale } from '../spriteScale'
 import { X_FALLBACK, joinerRange, makeVillage, walkRange, type RangeCtx } from './villageSetup'
 
 const RESIZE_DEBOUNCE_MS = 100
-const PORTRAIT_RATIO = 1.2
 const FADE_IN_MS = 250
 const SHEET_GAP_X = 1.2
 const SHEET_GAP_Y = 1.3
@@ -654,7 +653,7 @@ export class VillageScene extends Phaser.Scene {
   }
 
   private isPortrait(): boolean {
-    return this.scale.width / this.scale.height < PORTRAIT_RATIO
+    return isPortrait(this.scale)
   }
 
   /** The village data: a restart's loaded village, the duet/showcase stills, or `makeVillage`. */
@@ -884,6 +883,7 @@ export class VillageScene extends Phaser.Scene {
       stash: stashShown(home.inventory, this.residents),
       sleepy: UI.icons.sleepy,
       tint: this.tint,
+      portrait: this.isPortrait(),
     })
     this.carryIcons?.sync(this.residents, (i) => this.sprites[i], this.tint)
   }

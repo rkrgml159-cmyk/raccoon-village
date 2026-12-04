@@ -62,9 +62,25 @@ async function until(page: Page, want: string, act: () => Promise<void>): Promis
   throw new Error(`decor mode never became ${want}`)
 }
 
-/** `--decor`: the demo village as a save, decor mode with each of its three rows open. */
+/**
+ * `--decor`: the demo village as a save, decor mode with each of its three rows open, on both
+ * screens (`decor-<row>.png` wide, `decor-<row>-mobile.png` portrait).
+ */
 async function shootDecor(browser: Browser, base: string, outDir: string): Promise<void> {
-  const ctx = await browser.newContext({ viewport: VIEWS.desktop, deviceScaleFactor: 1 })
+  for (const [name, view] of Object.entries(VIEWS))
+    await shootDecorOn(browser, base, outDir, view, name === 'mobile' ? '-mobile' : '')
+}
+
+async function shootDecorOn(
+  browser: Browser,
+  base: string,
+  outDir: string,
+  view: { width: number; height: number },
+  suffix: string,
+): Promise<void> {
+  const ctx = await browser.newContext({ viewport: view, deviceScaleFactor: 1 })
+  // `?at` would make the saved village a spectator: the clock goes in through the test hook.
+  await ctx.addInitScript(`window.__rvTest = { at: ${JSON.stringify(AT)} }`)
   const page = await ctx.newPage()
   const at = encodeURIComponent(AT)
   await ready(page, `${base}?demo=full&seed=1&at=${at}`)
@@ -74,7 +90,7 @@ async function shootDecor(browser: Browser, base: string, outDir: string): Promi
     `JSON.stringify(Object.assign(rv.snapshot(), { inventory: { acorn: 999, glint: 99, heart: 99 } }))`,
   )
   await page.evaluate(`localStorage.setItem('rv.village', ${JSON.stringify(raw)})`)
-  await ready(page, `${base}?at=${at}`)
+  await ready(page, base)
   const rows: [string, () => Promise<void>][] = [
     [
       'build',
@@ -111,7 +127,7 @@ async function shootDecor(browser: Browser, base: string, outDir: string): Promi
   for (const [want, act] of rows) {
     await until(page, want, act)
     await page.waitForTimeout(400) // the row fades in over 250 ms
-    const file = join(outDir, `decor-${want}.png`)
+    const file = join(outDir, `decor-${want}${suffix}.png`)
     await page.screenshot({ path: file })
     console.log(file)
     await page.keyboard.press('Escape')

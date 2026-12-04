@@ -88,7 +88,10 @@ export function decorSlots(
         slotX(i, visible) * width,
         LANES[lane].y * height,
       )
-      out.push({ at, x, y, empty: !artifactAt(home, at), bounds: boundsOf(at) })
+      const bounds = boundsOf(at)
+      // A building's tap box follows its picture, which may sit off its slot (portrait clamp).
+      const bx = bounds ? bounds.x + bounds.w / 2 : x
+      out.push({ at, x: bx, y, empty: !artifactAt(home, at), bounds })
     }
   return out
 }
@@ -209,10 +212,13 @@ export class DecorLayer {
     if (this.enabled) this.onTap({ t: 'esc' })
   }
 
-  /** Slots and buildings, front lane first (it is drawn in front), clear of the button. */
+  /**
+   * Slots and buildings in drawing order front to back (front lane first; in a lane the right one,
+   * drawn over its left neighbour), clear of the button.
+   */
   private worldBoxes(slots: DecorSlot[], button: Box): Box[] {
     return [...slots]
-      .sort((a, b) => b.at.lane - a.at.lane)
+      .sort((a, b) => b.at.lane - a.at.lane || b.at.i - a.at.i)
       .map((s) =>
         slotBox(
           `${s.empty ? 'slot' : 'artifact'}:${s.at.lane}:${s.at.i}`,

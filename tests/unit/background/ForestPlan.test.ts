@@ -4,6 +4,7 @@ import {
   GROUND_LINE_ROWS,
   actorTint,
   composeLayer,
+  frontBaseY,
   multiplyBuffer,
   paintTile,
   planLayer,
@@ -326,5 +327,14 @@ describe('multiplyBuffer', () => {
     const buf = { w: 1, h: 1, rgba: new Uint8ClampedArray([200, 100, 50, 255]) }
     multiplyBuffer(buf, [255, 128, 0])
     expect(Array.from(buf.rgba)).toEqual([200, 50, 0, 255])
+  })
+})
+
+describe('frontBaseY', () => {
+  it('pushes the front tiles down so the tallest one tops out at the front lane ground', () => {
+    expect(frontBaseY(422, 396.68, 37.92)).toBeCloseTo(434.6, 9)
+  })
+  it('keeps the visible-bottom ground line when the tiles already clear the front lane', () => {
+    expect(frontBaseY(422, 300, 37.92)).toBeCloseTo(413.56, 9)
   })
 })

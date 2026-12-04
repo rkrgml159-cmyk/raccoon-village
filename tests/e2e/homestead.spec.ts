@@ -314,6 +314,28 @@ test('decor rows are touch sized; the button and Esc close them', async ({ page 
   expect(await allTouchable(page)).toBe(true)
 })
 
+test('the menu row and the button never cover a slot or a building', async ({ page }) => {
+  await openAt(page, ROOT)
+  await tap(page, 'button')
+  await tapSlot(page, 'slot:2:2')
+  await expect.poll(() => hitKeys(page)).toContain('item:den')
+  const hit = await page.evaluate(() => window.__rv!.hit.map((h) => ({ ...h })))
+  type B = (typeof hit)[number]
+  const overlap = (a: B, b: B): boolean =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+  const items = hit.filter((h) => h.key.startsWith('item:'))
+  const world = hit.filter((h) => h.key.startsWith('slot:') || h.key.startsWith('artifact:'))
+  const button = hit.find((h) => h.key === 'button')!
+  expect(items.length).toBeGreaterThan(0)
+  expect(world.length).toBe(15)
+  for (const i of items)
+    for (const w of world) expect(overlap(i, w), `${i.key} ${w.key}`).toBe(false)
+  for (const w of world) expect(overlap(button, w), w.key).toBe(false)
+  const corner = world.find((h) => h.key === 'slot:2:4')!
+  expect(corner.w).toBeGreaterThanOrEqual(48)
+  expect(corner.h).toBeGreaterThanOrEqual(48)
+})
+
 test('petting gives one heart, a second tap right after gives none', async ({ page }) => {
   await openAt(page, ROOT)
   const heart = async (): Promise<number> => (await inventory(page)).heart

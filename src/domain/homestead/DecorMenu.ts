@@ -6,6 +6,7 @@ import { census, invite, type JoinInput } from '../village/Joining'
 import type { SimEnv, VillageState } from '../village/Simulation'
 import { artifactAt, build, move, remove, upgrade, type Homestead } from './Homestead'
 import type { SlotRef } from './Slots'
+import { isPortrait } from '../village/Lanes'
 
 export type DecorState =
   | { mode: 'off' }
@@ -228,20 +229,27 @@ export interface Box {
 
 type View = { width: number; height: number }
 
-/** The leaf button: bottom-right, 12 px from both edges. */
+/** Portrait: the button's top edge, under the counters (the front lane is at the bottom). */
+const PORTRAIT_TOP = 60
+
+/**
+ * The leaf button, 12 px from the right edge: bottom-right on a wide screen, top-right under the
+ * counters on a portrait phone (the bottom of a phone is the front lane).
+ */
 export function buttonBox(view: View): Box {
   return {
     key: 'button',
     x: view.width - EDGE - BUTTON,
-    y: view.height - EDGE - BUTTON,
+    y: isPortrait(view) ? PORTRAIT_TOP : view.height - EDGE - BUTTON,
     w: BUTTON,
     h: BUTTON,
   }
 }
 
 /**
- * The menu row along the bottom, left of the button; lines are added (from the bottom up) when
- * one line would not fit, and balanced so 6 items on a phone are 3 + 3.
+ * The menu row left of the button: along the bottom on a wide screen (lines added from the bottom
+ * up), from the button's top downwards on a portrait phone. Lines are added when one line would
+ * not fit, and balanced so 6 items on a phone are 3 + 3.
  */
 export function layoutRow(keys: string[], view: View, button: Box): Box[] {
   if (keys.length === 0) return []
@@ -250,16 +258,20 @@ export function layoutRow(keys: string[], view: View, button: Box): Box[] {
   const fit = Math.max(1, Math.floor((right - left + GAP) / (ITEM_W + GAP)))
   const lines = Math.ceil(keys.length / fit)
   const per = Math.ceil(keys.length / lines)
+  const portrait = isPortrait(view)
   return keys.map((key, n) => {
     const line = Math.floor(n / per)
     const count = Math.min(per, keys.length - line * per)
     const width = count * ITEM_W + (count - 1) * GAP
     const x0 = left + Math.max(0, (right - left - width) / 2)
     const fromBottom = lines - 1 - line
+    const y = portrait
+      ? button.y + line * (ITEM_H + GAP)
+      : view.height - EDGE - ITEM_H - fromBottom * (ITEM_H + GAP)
     return {
       key,
       x: Math.round(x0 + (n - line * per) * (ITEM_W + GAP)),
-      y: view.height - EDGE - ITEM_H - fromBottom * (ITEM_H + GAP),
+      y,
       w: ITEM_W,
       h: ITEM_H,
     }
