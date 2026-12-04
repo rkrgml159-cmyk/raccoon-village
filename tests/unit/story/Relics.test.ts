@@ -153,7 +153,7 @@ describe('stepVillage relics', () => {
     const s = peeker(withStory(story()))
     const r1 = stepVillage(s, 16, { ...ENV, rules: rules({ onPeek: 1 }) }, mulberry32(1))
     expect(r1.events.some((e) => e.kind === 'relic')).toBe(false)
-    expect(r1.state.story).toEqual(s.story)
+    expect(r1.state.story).toBe(s.story)
     const r2 = stepVillage(
       peeker(createHomeVillage(4, JOIN_INPUT, R)),
       16,
@@ -162,6 +162,17 @@ describe('stepVillage relics', () => {
     )
     expect(r2.events.some((e) => e.kind === 'relic')).toBe(false)
     expect(r2.state.story).toBeUndefined()
+  })
+  it('a live story with no find keeps the same story object', () => {
+    const s = peeker(withStory(story()))
+    const { state, events } = stepVillage(
+      s,
+      16,
+      { ...ENV, rules: rules({ onPeek: 0 }), relics: TABLE },
+      mulberry32(1),
+    )
+    expect(events.some((e) => e.kind === 'relic')).toBe(false)
+    expect(state.story).toBe(s.story)
   })
   it('a forage that ends finds a relic with onForage 1', () => {
     const s = forager(withStory(story()))
