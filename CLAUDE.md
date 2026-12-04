@@ -42,7 +42,7 @@ npm run cap:ios / cap:android   # (M5)
 ```
 
 ## 모드와 저장 (M2c)
-- `/` 에 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)와 시계·배속·정지 링크(`at`·1보다 큰 `speed`·`still`)가 없으면 **저장된 마을**(꾸미기 모드·쓰다듬기), 있으면 저장을 읽지도 쓰지도 않는 구경 마을. `/w/` 는 저장이 있으면 읽기 전용(다른 탭의 저장은 제자리에서 따라감), 없으면 구경 마을. 시험이 저장된 마을의 시계를 정할 때는 주소가 아니라 `window.__rvTest = {at, speed}`(`page.addInitScript`).
+- `/` 에 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)와 시계·배속·정지 링크(읽을 수 있는 `at`·1보다 큰 `speed`·`still`)가 없으면 **저장된 마을**(꾸미기 모드·쓰다듬기), 있으면 저장을 읽지도 쓰지도 않는 구경 마을. `/w/` 는 저장이 있으면 읽기 전용(다른 탭의 저장은 제자리에서 따라감), 없으면 구경 마을. 시험이 저장된 마을의 시계를 정할 때는 주소가 아니라 `window.__rvTest = {at, speed}`(`page.addInitScript`).
 - 저장은 localStorage 키 `rv.village`(읽지 못한 원문은 `rv.village.bad`). 저장소 접근은 `src/app/store.ts` 한 곳. 값은 전부 `data/economy.json`.
 - `src/domain/**` 의 시각은 인자로 받는다(`Date.now()` 금지). 화면 숫자는 꾸미기 모드 안에서만(`?debug=1` 제외).
 

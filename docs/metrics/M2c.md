@@ -109,7 +109,7 @@ e2e 가 지키는 것: 새 마을(너구리 1마리·시작 도토리·버튼), 
 
 ## 마음 다듬기 (2026-12-04, 브랜치 `feat/m2c-polish`, 병합 전)
 
-값: 시작 마음 2 · 쓰다듬기 주민마다 실제 20시간(`petEveryMs` 72000000) · 같은 짝 168시간(`pairEveryMs` 604800000, 저장) · 방치 주민당 시간당 0.005. 초대·건물 값은 그대로. 같은 짝 제한은 `heartAge` 로 저장하고 비운 시간도 더해 흐른다(8시간 상한). 기준 플레이어는 방문마다 껐다 켠다(저장 왕복 + `applyOffline` 8시간).
+값: 시작 마음 2 · 쓰다듬기 주민마다 실제 20시간(`petEveryMs` 72000000) · 같은 짝 168시간(`pairEveryMs` 604800000, 저장) · 방치 주민당 시간당 0.005(비운 시간이 8시간 상한이라 주민 12명이어도 `floor(12 × 0.005 × 8) = 0`, 비운 동안 마음은 쌓이지 않는다). 초대·건물 값은 그대로. 같은 짝 제한은 `heartAge` 로 저장하고 비운 시간도 더해 흐른다(8시간 상한). 기준 플레이어는 방문마다 껐다 켠다(저장 왕복 + `applyOffline` 8시간).
 
 | 항목 | 다듬기 전 | 다듬기 뒤 (시드 1~5) |
 |---|---|---|
@@ -120,15 +120,15 @@ e2e 가 지키는 것: 새 마을(너구리 1마리·시작 도토리·버튼), 
 | 1일차 | 주민 3 + 우물 | 같음 |
 | 첫 10분 | 숨숨집 2·나무 1·주민 3 | 같음 |
 
-`Pacing.test.ts` 가 지키는 것: 다 채우는 날 13~15일차, 14일차 마음 ≤ 231, 마음을 기다린 횟수 ≥ 3, 접속 대 방치 마음 비율 0.5~1.0(168시간 창). 마음이 오르내리는 손잡이는 같은 짝 창(`pairEveryMs`)이고 `heartPerResidentHour` 는 거의 안 움직인다. 근거표는 `.superpowers/sdd/2026-12-04-m2c-polish/task-5-report.md`.
+`Pacing.test.ts` 가 지키는 것: 다 채우는 날 13~15일차, 14일차 마음 ≤ 231, 마음을 기다린 횟수 ≥ 3, 방치 대 접속 비율 0.5~1.0 은 도토리·반짝이만(게임이 실제로 주는 8시간 창; 시드 1~5 에서 도토리 0.60~0.73, 반짝이 0.533), 방치 마음은 8시간에 0 이다(마음 비율은 재지 않는다 — 전에는 168시간 창이라 게임이 주지 않는 시간을 쟀다). 마음이 오르내리는 손잡이는 같은 짝 창(`pairEveryMs`)이다. 근거는 원장 `docs/superpowers/ledgers/2026-12-04-m2c-polish.md` 와 커밋 e45f9ec·737c782·dbe297f.
 
-## 다듬기 시험 (2026-12-04, `feat/m2c-polish` 8b039e3)
+## 다듬기 시험 (2026-12-04, `feat/m2c-polish` 61b421a — 마지막 보정 뒤)
 
 | 항목 | 결과 |
 |---|---|
-| `npm test` (vitest) | 1116 통과, 59파일 (Task 7 보정 뒤 실행) |
-| `npm run test:cov` `src/domain` | statements 98.81% (2412/2441) · branches 96.99% (1712/1765) · functions 99.76% (433/434) · lines 99.44% (1959/1970) |
-| e2e (Playwright, desktop + mobile) | 54 통과 · 2 건너뜀 — Task 7 의 전체 실행. 보정 뒤에는 `homestead.spec.ts` 40개만 다시 돌려 통과 |
-| 기준 그림 | `showcase-desktop` 만 빼고 6장(밤 색조, Task 2), 세로 `demo-mobile`(Task 3), `demo-mobile`·`play-mobile`·`wallpaper-mobile`(Task 4)을 다시 찍음. 총 7장 그대로 |
+| `npm test` (vitest) | 1117 통과, 59파일 (`Pacing.test.ts` 한 파일은 약 15초) |
+| `npm run test:cov` `src/domain` | statements 98.85% (2409/2437) · branches 97.04% (1709/1761) · functions 99.77% (434/435) · lines 99.44% (1955/1966) |
+| e2e (Playwright, desktop + mobile) | 56 통과 · 2 건너뜀(전체 실행). `two hours away` 는 desktop 에서 5번 되풀이해 5번 통과 |
+| 기준 그림 | 7장 중 6장을 다시 찍음(`showcase-desktop` 은 그대로): 밤 색조 cc6553f, 세로 `demo-mobile` d58acf3, `demo-mobile`·`play-mobile`·`wallpaper-mobile` d3de40d |
 
-알려진 남은 것: 월페이퍼 전력 **미측정**(클라우드 세션 필요, 위 한계 그대로). 다듬기 캡처의 **사람 확인 대기**. M2b 속마음 사람 검수 대기. 데스크톱 e2e `two hours away: more stock and carriers who finish` 는 시간에 민감해 가끔 실패(브랜치 마지막 보정에서 고칠 예정). `Pacing.test.ts` 의 비율 시험은 하나에 35~38초.
+알려진 남은 것: 월페이퍼 전력 **미측정**(클라우드 세션 필요, 위 한계 그대로). 다듬기 캡처의 **사람 확인 대기**. M2b 속마음 사람 검수 대기.
