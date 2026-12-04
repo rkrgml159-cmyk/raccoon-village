@@ -36,7 +36,7 @@ npm run lint             # eslint + prettier -c (Windows autocrlf PC: npx eslint
 npm run e2e              # playwright smoke (mobile-portrait, desktop, wallpaper)
 npm run capture          # 스크린샷 베이스라인 갱신 (tests/capture/baseline)
 npm run capture:timelapse # 데브로그용 타임랩스 -> captures/
-npm run capture:sheet -- --demo|--decor|--skins|--artifacts   # M2c 캡처 -> captures/
+npm run capture:sheet -- --demo|--decor|--skins|--artifacts|--relics|--book   # M2c·M3a 캡처 -> captures/
 npm run measure:wall     # 월페이퍼 CPU 측정 -> docs/metrics/ (클라우드 세션에서만. 옵션 없이 돌리면 M2a.md 를 덮어쓴다 — 명령 전문은 docs/metrics/M2c.md)
 npm run cap:ios / cap:android   # (M5)
 ```
@@ -44,6 +44,7 @@ npm run cap:ios / cap:android   # (M5)
 ## 모드와 저장 (M2c)
 - `/` 에 구경 매개변수(`n`·`seed`·`species`·`sheet`·`duet`·`demo`)와 시계·배속·정지 링크(읽을 수 있는 `at`·1보다 큰 `speed`·`still`)가 없으면 **저장된 마을**(꾸미기 모드·쓰다듬기), 있으면 저장을 읽지도 쓰지도 않는 구경 마을. `/w/` 는 저장이 있으면 읽기 전용(다른 탭의 저장은 제자리에서 따라감), 없으면 구경 마을. 시험이 저장된 마을의 시계를 정할 때는 주소가 아니라 `window.__rvTest = {at, speed}`(`page.addInitScript`).
 - 저장은 localStorage 키 `rv.village`(읽지 못한 원문은 `rv.village.bad`). 저장소 접근은 `src/app/store.ts` 한 곳. 값은 전부 `data/economy.json`.
+- 저장에는 선택 필드 `story`(M3a: 챕터·찾은 유물 id·`peak`·`firsts`·`unseen`, `v: 1` 그대로, 없는 옛 저장은 불러올 때 채움)가 있다. **이야기가 도는 마을** = 규칙이 있는 저장된 마을 + 플레이 모드 + 정지·시트·쇼케이스·듀엣 화면이 아닌 마을. 챕터 점검·유물 굴림(시뮬 난수와 따로, `relics` 확률은 `data/economy.json`)·4초 멈춤·챕터 이름·도감은 여기서만, 구경 마을과 저장 없는 `/w/` 는 `story` 가 없어 그대로(`SpectatorGolden` 이 지킨다). 코드의 `artifact` 는 건물이고 02 문서의 발굴 유물은 `relic`.
 - `src/domain/**` 의 시각은 인자로 받는다(`Date.now()` 금지). 화면 숫자는 꾸미기 모드 안에서만(`?debug=1` 제외).
 
 ## 톤
