@@ -21,6 +21,7 @@
   "invite": { "base": 2, "perJoin": 1 },
   "capacityMax": 12,
   "forageAcornChance": 0.02,
+  "relics": { "onBuild": 0.3, "onPeek": 0.05, "onForage": 0.01 },
   "weights": { "gather": 0.08, "peek": 0.05 },
   "relief": { "gather": { "hunger": 0.3 }, "peek": { "bored": 0.2 } },
   "actMs": [6000, 10000],

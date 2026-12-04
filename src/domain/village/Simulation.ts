@@ -14,7 +14,9 @@ import type { SlotRef } from '../homestead/Slots'
 import { assignTraits, traitMultiplier, type Trait, type TraitTable } from '../mind/Traits'
 import { composeWeights } from '../mind/Weights'
 import { mulberry32 } from '../rng'
-import type { StoryState } from '../story/Story'
+import { pickRelic, relicChance } from '../story/Relics'
+import { addRelic, type StoryState } from '../story/Story'
+import type { RelicDef } from '../story/RelicData'
 import type { Resident, ResidentState } from '../resident/Resident'
 import { effectivePhase, tick, type AIContext, type Profile } from '../resident/UtilityAI'
 import { inReach, pickTarget, type Candidate } from '../social/Matchmaker'
@@ -93,6 +95,8 @@ export interface SimEnv {
   /** Centre x of slot column `i` on screen; homestead acts need it. */
   slotX?: (i: number) => number
   stashX?: number
+  /** With `rules` and a `story`: the relic table the village digs in. */
+  relics?: readonly RelicDef[]
 }
 
 export type IconKind = NeedKey | 'heart' | 'anger' | 'sparkle' | 'leaf' | 'question'
@@ -107,6 +111,7 @@ export type SimEvent =
   | { kind: 'gain'; id: string; resource: Resource }
   | { kind: 'deliver'; id: string; load: 'acorn' | 'glint'; amount: number }
   | { kind: 'join'; id: string }
+  | { kind: 'relic'; id: string; relic: string }
 
 export const MAX_DUETS = 3
 export const PAIR_COOLDOWN_MS = 60_000
@@ -323,6 +328,17 @@ export function stepVillage(
   const iconEvents: SimEvent[] = []
   const homeEvents: SimEvent[] = []
   const rules = env.rules
+  // Relic rolls use their own seeded draws, never `rng`, so the walk stays as it was.
+  const findRelic = (i: number, peek: boolean): void => {
+    if (!rules || !env.relics || !s.story) return
+    const salt = Math.floor(s.simMs) * 31 + i * 2 + (peek ? 0 : 1)
+    const chance = peek ? rules.relics.onPeek : rules.relics.onForage
+    if (relicChance(s.home.seed, salt) >= chance) return
+    const relic = pickRelic(s.home.seed, s.story, env.relics)
+    if (relic === undefined) return
+    s.story = addRelic(s.story, relic)
+    homeEvents.push({ kind: 'relic', id: s.residents[i].id, relic })
+  }
   const gainOne = (id: string, resource: Resource): void => {
     s.home = { ...s.home, inventory: gain(s.home.inventory, resource, 1) }
     homeEvents.push({ kind: 'gain', id, resource })
@@ -398,6 +414,7 @@ export function stepVillage(
       if (step.gained) {
         m.needs = relieve(m.needs, rules.relief[step.gained.act])
         homeEvents.push({ kind: 'gain', id: before.id, resource: step.gained.resource })
+        if (step.gained.act === 'peek') findRelic(i, true)
       }
       continue
     }
@@ -466,13 +483,14 @@ export function stepVillage(
   }
 
   // (4) relief for states that ended (also when they rolled into themselves), then state events
-  for (const r of s.residents) {
+  for (const [i, r] of s.residents.entries()) {
     const was = startStates.get(r.id)!
     const changed = was !== r.state
     const relief = RELIEF_ON_LEAVE[was]
     if (relief && (changed || ended.has(r.id))) {
       s.minds[r.id].needs = relieve(s.minds[r.id].needs, relief)
       if (was === 'forage' && rules && rng() < rules.forageAcornChance) gainOne(r.id, 'acorn')
+      if (was === 'forage') findRelic(i, false)
     }
     if (changed) stateEvents.push({ kind: 'state', id: r.id, state: r.state })
     if (changed && r.state === 'forage') iconEvents.push({ kind: 'icon', id: r.id, icon: 'leaf' })

@@ -28,6 +28,8 @@ export interface EconomyRules {
   invite: { base: number; perJoin: number }
   capacityMax: number
   forageAcornChance: number
+  /** Chance (0..1) of finding a relic: when building up, peeking into a well, foraging. */
+  relics: { onBuild: number; onPeek: number; onForage: number }
   weights: { gather: number; peek: number }
   relief: { gather: Partial<Needs>; peek: Partial<Needs> }
   actMs: [number, number]
@@ -69,6 +71,10 @@ export function validateRules(economy: unknown, artifacts: unknown): EconomyRule
   if (!isObj(economy) || !isObj(artifacts)) return bad('files must be objects')
   const { artifacts: perKind, ...rest } = economy
   checkNumbers(rest, 'rules')
+  if (!isObj(rest.relics)) return bad('relics must be an object')
+  for (const [k, v] of Object.entries(rest.relics)) {
+    if ((v as number) > 1) bad(`relics.${k} must be in 0..1`)
+  }
   if (!isObj(perKind)) return bad('artifacts must be an object')
   const merged: Record<string, unknown> = {}
   for (const kind of ARTIFACT_KINDS) {

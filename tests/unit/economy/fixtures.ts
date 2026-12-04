@@ -25,6 +25,7 @@ export const TEST_RULES: EconomyRules = validateRules(
     invite: { base: 2, perJoin: 1 },
     capacityMax: 12,
     forageAcornChance: 0.2,
+    relics: { onBuild: 0.5, onPeek: 0.5, onForage: 0.5 },
     weights: { gather: 0.08, peek: 0.05 },
     relief: { gather: { hunger: 0.3 }, peek: { bored: 0.2 } },
     actMs: [6000, 10000],

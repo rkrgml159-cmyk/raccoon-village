@@ -253,6 +253,7 @@ describe('Simulation', () => {
       gain: 1,
       deliver: 1,
       join: 1,
+      relic: 1,
       icon: 2,
     } as const
     const ranks = order.map((k) => rank[k])
