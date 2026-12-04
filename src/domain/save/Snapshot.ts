@@ -189,10 +189,10 @@ export function fromSnapshot(
 }
 
 /**
- * A newer save of the village `cur` shows, put on `cur` without moving anyone: the saved home
- * (but `cur`'s own pair-heart clock, which runs on `cur.simMs`), relations and met, plus residents
- * the save added. Residents bound for or asleep in a building the save no longer has at that slot
- * go idle. Null when the save is another village (seed, or `cur.residents` not its first ones).
+ * A newer save of the village `cur` shows, put on `cur` without moving anyone: the saved home,
+ * relations, met and needs and sizes of residents, plus residents the save added. Pair-heart
+ * cooldowns are merged (the latest heart of either wins). Residents bound for or asleep in a
+ * building the save no longer has at that slot go idle. Null when the save is another village (seed, or `cur.residents` not its first ones).
  */
 export function followSnapshot(
   cur: VillageState,
@@ -206,12 +206,21 @@ export function followSnapshot(
   })
   if (!same) return null
   const loaded = fromSnapshot(snap, visible)
-  const home = { ...loaded.home, heartAt: cur.home.heartAt }
+  // Ages are durations, so they sit on `cur`'s clock as well; per pair the latest heart wins.
+  const heartAt = { ...cur.home.heartAt }
+  for (const [key, age] of snap.heartAge)
+    heartAt[key] = Math.max(heartAt[key] ?? -Infinity, cur.simMs - age)
+  const home = { ...loaded.home, heartAt }
   const stillThere = (at: SlotRef): boolean =>
     artifactAt(home, at)?.kind === artifactAt(cur.home, at)?.kind
-  const kept = cur.residents.map((r) => (r.errand?.at && !stillThere(r.errand.at) ? toIdle(r) : r))
+  // Where and what a resident is doing stay; needs and size are the saved ones.
+  const kept = cur.residents.map((r, i) => {
+    const sized = { ...r, scale: loaded.residents[i].scale }
+    return r.errand?.at && !stillThere(r.errand.at) ? toIdle(sized) : sized
+  })
   const added = loaded.residents.slice(cur.residents.length)
   const minds = { ...cur.minds }
+  for (const r of kept) minds[r.id] = { ...cur.minds[r.id], needs: loaded.minds[r.id].needs }
   for (const r of added) minds[r.id] = loaded.minds[r.id]
   return {
     ...cur,

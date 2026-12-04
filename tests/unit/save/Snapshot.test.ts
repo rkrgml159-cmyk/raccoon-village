@@ -664,16 +664,89 @@ describe('followSnapshot', () => {
     })
   })
 
-  it('keeps its own pair-heart clock and takes the saved petting times, relations and met', () => {
+  it('takes the saved petting times, relations and met', () => {
     const cur = live()
     const snap = saved((s) => {
       s.relations.add(s.residents[0].id, s.residents[2].id, 0.7)
       return withHome(s, { pettedAt: { [s.residents[2].id]: SAVED_AT - 1 } })
     })
     const next = followSnapshot(cur, snap, RANGE)!
-    expect(next.home.heartAt).toEqual({ kept: 42 })
     expect(next.home.pettedAt).toEqual({ [snap.residents[2].id]: SAVED_AT - 1 })
     expect(next.relations.snapshot()).toEqual(Object.fromEntries(snap.relations))
     expect([...next.met]).toEqual(snap.met)
+  })
+
+  it('takes the saved needs and size of kept residents, but not where they are or what they do', () => {
+    const cur = live()
+    const snap = saved()
+    const needs = { hunger: 0.11, sleepy: 0.22, bored: 0.33, lonely: 0.44 }
+    snap.residents[0] = { ...snap.residents[0], needs, scale: 1.7 }
+    const next = followSnapshot(cur, snap, RANGE)!
+    const id = cur.residents[0].id
+    expect(next.minds[id].needs).toEqual(needs)
+    expect(next.minds[id].traits).toEqual(cur.minds[id].traits)
+    expect(next.residents[0]).toEqual({ ...cur.residents[0], scale: 1.7 })
+  })
+
+  describe('pair-heart cooldowns', () => {
+    const HOUR = 3_600_000
+    const RULES = { ...R, heart: { ...R.heart, pairEveryMs: 72 * HOUR } }
+    const ids = (s: { residents: { id: string }[] }): string[] => s.residents.map((r) => r.id)
+    /** The save, with the pair a|b hearted `agoH` hours before it was made (or not at all). */
+    const savedHeart = (agoH?: number): VillageSnapshot =>
+      saved((s) => {
+        const [a, b] = ids(s)
+        const heartAt = agoH === undefined ? {} : { [pairKey(a, b)]: s.simMs - agoH * HOUR }
+        return withHome(s, { heartAt })
+      })
+    const follower = (heartAt: (k: string, c: string) => Record<string, number>): VillageState => {
+      const cur = live()
+      const [a, b, c] = ids(cur)
+      cur.home.heartAt = heartAt(pairKey(a, b), pairKey(a, c))
+      return cur
+    }
+
+    it('a pair only the save knows waits out the saved remaining time on the follower clock', () => {
+      const cur = follower(() => ({}))
+      const k = pairKey(...(ids(cur).slice(0, 2) as [string, string]))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      expect(next.home.heartAt[k]).toBe(cur.simMs - 10 * HOUR)
+      expect(duetHeart(next.home, k, next.simMs, RULES)).toBeUndefined()
+      expect(duetHeart(next.home, k, next.simMs + 62 * HOUR - 1, RULES)).toBeUndefined()
+      expect(duetHeart(next.home, k, next.simMs + 62 * HOUR, RULES)).toBeDefined()
+    })
+
+    it('a pair both know keeps the more recent heart', () => {
+      const t = live().simMs
+      const mine = followSnapshot(
+        follower((k) => ({ [k]: t - HOUR })),
+        savedHeart(10),
+        RANGE,
+      )!
+      const theirs = followSnapshot(
+        follower((k) => ({ [k]: t - 20 * HOUR })),
+        savedHeart(10),
+        RANGE,
+      )!
+      const k = pairKey(...(ids(mine).slice(0, 2) as [string, string]))
+      expect(mine.home.heartAt[k]).toBe(t - HOUR)
+      expect(theirs.home.heartAt[k]).toBe(t - 10 * HOUR)
+    })
+
+    it('a pair only the follower knows is kept', () => {
+      const cur = follower((_k, ac) => ({ [ac]: 42 }))
+      const ac = Object.keys(cur.home.heartAt)[0]
+      expect(followSnapshot(cur, savedHeart(), RANGE)!.home.heartAt).toEqual({ [ac]: 42 })
+    })
+
+    it('the follower writes the other tab cooldown back when it saves', () => {
+      const cur = follower((_k, ac) => ({ [ac]: live().simMs - 5 * HOUR }))
+      const next = followSnapshot(cur, savedHeart(10), RANGE)!
+      const [a, b, c] = ids(next)
+      expect(Object.fromEntries(snapOf(next).heartAge)).toEqual({
+        [pairKey(a, b)]: 10 * HOUR,
+        [pairKey(a, c)]: 5 * HOUR,
+      })
+    })
   })
 })
