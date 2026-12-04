@@ -326,6 +326,6 @@ describe('createVillage spread', () => {
     }
   })
   it('keeps the old lane draw without spread', () => {
-    expect(counts(createVillage(input({ seed: 1, species: plain })))).not.toEqual([4, 4, 4])
+    expect(counts(createVillage(input({ seed: 1, species: plain })))).toEqual([3, 7, 2])
   })
 })
