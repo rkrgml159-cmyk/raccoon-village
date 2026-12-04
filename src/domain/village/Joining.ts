@@ -14,7 +14,7 @@ import { createResident, type Resident } from '../resident/Resident'
 import { mulberry32 } from '../rng'
 import type { SpeciesDef } from '../sprites/types'
 import { createVillageState, type SimEnv, type VillageState } from './Simulation'
-import { MAX_HUMANS, RACCOON_RATIO, createVillage, pickLane, pickWeighted } from './Village'
+import { MAX_HUMANS, RACCOON_RATIO, createVillage, pickLaneSpread, pickWeighted } from './Village'
 
 /** Rigs of the big species: they need a bed in a den of stage 2 or more. */
 export const BIG_RIGS: readonly string[] = ['quad-l', 'quad-deer']
@@ -112,7 +112,14 @@ export function invite(
   const variant = variants[Math.floor(rng() * variants.length)]
   const scale = sp.scale * input.bodyScaleOf(kind, variant)
   const joins = home.joins + 1
-  const lane = joins <= MIDDLE_LANE_JOINS ? 1 : pickLane(sp, rng)
+  const lane =
+    joins <= MIDDLE_LANE_JOINS
+      ? 1
+      : pickLaneSpread(
+          sp,
+          [0, 1, 2].map((l) => residents.filter((r) => r.lane === l).length),
+          rng,
+        )
   const traits = assignTraits(rng)
   const needs = initialNeeds(rng)
 

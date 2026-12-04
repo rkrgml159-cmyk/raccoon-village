@@ -697,6 +697,7 @@ export class VillageScene extends Phaser.Scene {
         return ((this.bank.frameSize(id)[0] / 2) * display) / view.width
       },
       range: this.spawnRange(),
+      spread: this.isPortrait(),
     }
   }
 
