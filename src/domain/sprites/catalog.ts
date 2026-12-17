@@ -7,6 +7,7 @@ import uiJson from '../../../data/ui.json'
 import relicsJson from '../../../data/story/relics.json'
 import relicTextJson from '../../../data/dialogue/relics.json'
 import storyJson from '../../../data/dialogue/story.json'
+import subtitlesJson from '../../../data/dialogue/subtitles.json'
 import economyJson from '../../../data/economy.json'
 import artifactsJson from '../../../data/artifacts.json'
 import { validateRules } from '../economy/Rules'
@@ -14,6 +15,7 @@ import { validateArtifactSprite, type ArtifactSprite } from '../homestead/Artifa
 import { validateIcon, type IconDef } from './Icon'
 import { validateSkin, type SkinDef } from '../skins/Skins'
 import { validateRelics, validateRelicText, validateStoryText } from '../story/RelicData'
+import { validateSubtitles } from '../speech/Subtitles'
 import { validateThoughts } from '../speech/Thoughts'
 import { validateTraitTable, type TraitTable } from '../mind/Traits'
 import type { PartDef, RigDef, SceneDef, SpeciesDef, TileDef } from './types'
@@ -65,6 +67,8 @@ export const RELIC_TEXT = validateRelicText(
 )
 
 export const STORY_TEXT = validateStoryText(storyJson, FORBIDDEN)
+
+export const SUBTITLES = validateSubtitles(subtitlesJson, FORBIDDEN)
 
 export const UI = uiJson as {
   soundOn: string

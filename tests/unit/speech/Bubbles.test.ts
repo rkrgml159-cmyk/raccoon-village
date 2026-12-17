@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { BUBBLE_TTL, BubbleQueue, FADE_MS, MAX_BUBBLES } from '@domain/speech/Bubbles'
+import {
+  BUBBLE_TTL,
+  BUBBLE_TTL_SUBTITLED,
+  BubbleQueue,
+  FADE_MS,
+  MAX_BUBBLES,
+} from '@domain/speech/Bubbles'
 
 const mk = (residentId: string, kind: 'thought' | 'speech' | 'icon' = 'speech') => ({
   residentId,
@@ -88,5 +94,27 @@ describe('BubbleQueue', () => {
     expect(q.alphaOf(b, 1000 + 2500 - 125)).toBeCloseTo(0.5)
     expect(q.alphaOf(b, 1000 + 2500)).toBe(0)
     expect(q.alphaOf(b, 9999)).toBe(0)
+  })
+})
+
+describe('subtitled bubbles', () => {
+  it('ttl is speech plus one second', () => {
+    expect(BUBBLE_TTL_SUBTITLED).toBe(3500)
+  })
+  it('keeps the subtitle and ttl through tick', () => {
+    const q = new BubbleQueue()
+    q.push(
+      { residentId: 'a', kind: 'speech', text: 'x', subtitle: 'y', ttlMs: BUBBLE_TTL_SUBTITLED },
+      0,
+    )
+    const [b] = q.tick(100)
+    expect(b.subtitle).toBe('y')
+    expect(b.ttlMs).toBe(3500)
+  })
+  it('fades by its own ttl', () => {
+    const q = new BubbleQueue()
+    q.push({ residentId: 'a', kind: 'speech', text: 'x', subtitle: 'y', ttlMs: 3500 }, 0)
+    const [b] = q.tick(10)
+    expect(q.alphaOf(b, 3300)).toBeCloseTo(0.8)
   })
 })

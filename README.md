@@ -7,7 +7,9 @@
 - 확정 결정 로그: [docs/decisions.md](docs/decisions.md)
 - 스택: Phaser 4 · TypeScript · Vite · Capacitor · Supabase (예정)
 
-현재 단계: **M3a 챕터와 발굴 배포 완료**(2026-12-05, GitHub Pages, main c15935d, PR #8·#9·#10. M2c 는 2026-12-04, main 26f9213). 너구리 1마리와 빈 터에서 시작해 건물 6종을 놓고, 마음으로 주민을 초대하고, 스킨 8종을 입히고, 껐다 켜도 마을이 남으며, 돌아오면 주민이 모아 둔 것을 들고 나온다. 월페이퍼 전력은 아직 재지 않았다. 다음: M3 나머지(M3b 번역 자막, M3c 절기·기념일, M3n 주민 이름).
+현재 단계: **M3b 번역 자막 PR**(2026-12-17, `feat/m3b-subtitles`, PR #13. M3a 는 2026-12-05 배포, main c15935d). 너구리 1마리와 빈 터에서 시작해 건물 6종을 놓고, 마음으로 주민을 초대하고, 스킨 8종을 입히고, 껐다 켜도 마을이 남으며, 돌아오면 주민이 모아 둔 것을 들고 나온다. 유물 열 개를 모아 챕터 4 에 닿으면 주민들의 말 절반쯤에 한국어 자막이 붙는다. 월페이퍼 전력은 M3b 에서 쟀다(n=30 활성 14.462 cpu_s/30s, M2b 의 0.70배, PASS). 다음: M3 나머지(M3c 절기·기념일, M3d 소리, M3e 세계관 속마음 줄, M3n 주민 이름).
+
+**M3b 번역 자막**은 2026-12-17 에 PR #13 로 올렸다(superpowers 플러그인이 실리지 않은 세션이라 설계서 → 계획 → 서브에이전트 작업·리뷰 → 기록을 손으로 따랐다. 설계서·계획·자막 글은 Claude 가 썼고 사장님 확인·검수 대기). 말 줍는 상자(`translator`)가 있는 마을에서 인사·수다·털 고르기·화해의 말풍선 절반쯤에 작은 한국어 한 줄이 괄호 안에 붙고(`"뀨뀨르뀨? (밥 먹었어?)"`), 그 풍선은 1초 더 머문다. 자막 글은 `data/dialogue/subtitles.json`(종류별 주고받기 8쌍), 확률은 `data/economy.json` 의 `subtitles.chance`. 구경 마을·저장 없는 월페이퍼·시뮬 난수·기준 그림은 그대로다. 측정은 `docs/metrics/M3b.md`. 캡처: `npm run capture:sheet -- --subtitles`(`captures/subtitles-desktop.png`·`subtitles-mobile.png`).
 
 **M3a 챕터와 발굴**은 2026-12-05 에 main 에 병합·배포했다(PR #10, 병합은 사장님 결정). 설계서·계획·유물과 챕터 글은 Claude 가 썼고 사장님 확인·검수 대기다. 새 마을이 챕터 0~4 를 따라 조용히 넘어가고(챕터 이름 한 단어가 4초), 초대 종족이 챕터를 따르고, 첫 산짐승·첫 사람이 들어오면 마을이 4초 멈추고, 건물을 짓거나 우물·땅 냄새로 "오래된 물건" 17종을 찾아 꾸미기 모드의 책(도감)에서 본다. 시뮬은 `docs/metrics/M3a.md`. 캡처: `npm run capture:sheet -- --relics`(`captures/relics.png`), `-- --book`(`captures/book-desktop.png`·`book-mobile.png`).
 
@@ -22,6 +24,7 @@ npm run dev        # /play
 npm run dev:wall   # /w/ (월페이퍼 모드)
 npm run capture:sheet -- --sheet=<종족 id>   # 시트 캡처 (--species=all, --bg=1 16조합, --portrait=1 1080×2400)
 npm run capture:sheet -- --demo              # ?demo=full 16장 (--skins, --artifacts 시트, --decor 꾸미기 3장도 같은 방식)
+npm run capture:sheet -- --subtitles         # 번역기 마을의 자막 말풍선 2장 (--relics, --book 은 M3a 도감)
 ```
 
 ## 공개 URL
@@ -78,6 +81,15 @@ npm run capture:sheet -- --demo              # ?demo=full 16장 (--skins, --arti
 - [x] 경제 시뮬 시험 통과(다 채우는 날 14일차), `npm test` · `npm run build` · lint · e2e 통과, 도메인 커버리지 90%+ — vitest 1057(57파일), e2e 50 통과 + 2 건너뜀, statements 98.81% · branches 97.04% · functions 99.75% · lines 99.42%
 - [ ] 월페이퍼 전력 기준 — **미측정**(클라우드 세션 필요). 구경 모드·월페이퍼의 기존 동작과 기존 기준 그림 5장은 그대로(`demo-desktop`·`demo-mobile` 2장 추가)
 - [x] 검토 — 브랜치 전체 검토(Important 3건 수정·재검토 통과) 뒤 PR #7 병합, Pages 배포(main 26f9213, run 47274812573). 보안 검토는 병합 뒤(2026-12-04)에 했고 막는 문제는 없다. 고칠 것 3건(`?speed`·`?at`·`?still` 링크가 저장 마을을 빨리 돌림, `?sheet=constructor` 가 오류, 저장의 `scale`·`stock` 상한 없음)은 다듬기 브랜치에서 고쳤다(아래)
+
+## M3b 완료 기준 (PR #13, 2026-12-17)
+- [x] 번역기 유물이 있는 저장 마을에서 말풍선에 자막이 붙는다, 번역기 없는 챕터 3 마을·구경 마을에는 붙지 않는다 — e2e `subtitles.spec.ts`(데스크톱·모바일), 단위 `Subtitles.test.ts`
+- [x] 자막 고르기는 시뮬 난수를 쓰지 않는다(듀엣 id·짝·걸음의 해시), `SpectatorGolden` 과 기준 그림은 손대지 않고 통과
+- [x] 자막 글 32쌍이 규칙(14자, 숫자·이모지·금지어 없음, 중복 없음)을 지킨다 — `subtitlesData.test.ts`; 글 자체는 **사장님 검수 대기**
+- [x] `npm test` 1340(71파일) · `npm run build` · lint · e2e 76 통과 + 2 건너뜀 통과, 도메인 커버리지 statements 98.74% · branches 96.82% · functions 99.79% · lines 99.46%
+- [ ] 캡처(`captures/subtitles-desktop.png`·`subtitles-mobile.png`) **사람 확인 대기** — 세로 화면에서 듀엣 짝 둘의 풍선이 겹칠 수 있다(풍선끼리 비키지 않는 기존 동작, 자막으로 더 눈에 띔. 열린 질문 15)
+- [x] 월페이퍼 전력 — PASS. `/w/?n=30` 10분 활성 평균 14.462 cpu_s/30s(M2b 20.646 의 0.70배, 한계 1.1배), 숨김 0.0%(한계 10%), 첫 로드 541 ms; 데모 마을 12.654(0.61배). Chromium 158 vs M2b 153 이라 절대값은 참고용(`docs/metrics/M3b.md`)
+- [ ] 검토 — Opus 최종 검토 완료(verdict: ship, Important 0, Minor 6 — 셋 반영: 자막 글 스타일 한 번만·e2e 말풍선 빠짐없이 모으기·캡처는 새 풍선만; 나머지는 기록). 병합은 CI 초록이면 기존 지시대로
 
 ## M2c 다듬기 완료 기준 (PR #9, 2026-12-05 병합·배포)
 - [x] 시계·배속·정지 링크가 저장을 건드리지 못한다 — `at`·`speed` 1 초과·`still` 은 구경 마을, `?sheet=` 는 실제 종족 id 만, 저장의 `scale` 은 0.25~4·`stock` 은 99 로 자름

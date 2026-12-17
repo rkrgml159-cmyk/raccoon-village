@@ -41,10 +41,14 @@ export function validateRelics(data: unknown): RelicDef[] {
 
 export type LineProblem = 'empty' | 'long' | 'digit' | 'emoji' | 'forbidden'
 
-export function lineProblem(line: string, forbidden: readonly string[]): LineProblem | undefined {
+export function lineProblem(
+  line: string,
+  forbidden: readonly string[],
+  max = MAX_CHARS,
+): LineProblem | undefined {
   const chars = [...line]
   if (chars.length === 0) return 'empty'
-  if (chars.length > MAX_CHARS) return 'long'
+  if (chars.length > max) return 'long'
   if (/[0-9]/.test(line)) return 'digit'
   if (chars.some((c) => isEmoji(c.codePointAt(0) ?? 0))) return 'emoji'
   if (forbidden.some((w) => line.includes(w))) return 'forbidden'

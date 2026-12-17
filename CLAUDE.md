@@ -36,7 +36,7 @@ npm run lint             # eslint + prettier -c (Windows autocrlf PC: npx eslint
 npm run e2e              # playwright smoke (mobile-portrait, desktop, wallpaper)
 npm run capture          # 스크린샷 베이스라인 갱신 (tests/capture/baseline)
 npm run capture:timelapse # 데브로그용 타임랩스 -> captures/
-npm run capture:sheet -- --demo|--decor|--skins|--artifacts|--relics|--book   # M2c·M3a 캡처 -> captures/
+npm run capture:sheet -- --demo|--decor|--skins|--artifacts|--relics|--book|--subtitles   # M2c·M3a·M3b 캡처 -> captures/
 npm run measure:wall     # 월페이퍼 CPU 측정 -> docs/metrics/ (클라우드 세션에서만. 옵션 없이 돌리면 M2a.md 를 덮어쓴다 — 명령 전문은 docs/metrics/M2c.md)
 npm run cap:ios / cap:android   # (M5)
 ```

@@ -62,6 +62,14 @@ describe('validateRules rejects', () => {
       validateRules({ ...eco(), relics: { onBuild: '0.1', onPeek: 0.1, onForage: 0.1 } }, art()),
     ).toThrow('economy: relics.onBuild must be in 0..1')
   })
+  it('subtitles must be there and in 0..1', () => {
+    const none = eco()
+    delete none.subtitles
+    expect(() => validateRules(none, art())).toThrow('economy: subtitles must be an object')
+    expect(() => validateRules({ ...eco(), subtitles: { chance: 1.5 } }, art())).toThrow(
+      'economy: subtitles.chance must be in 0..1',
+    )
+  })
   it('a negative value', () => {
     const e = eco()
     e.invite.base = -1

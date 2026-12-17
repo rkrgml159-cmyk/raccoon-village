@@ -32,7 +32,8 @@ import type { SceneApi } from '@app/session'
 import { RebuildGate } from '@domain/save/RebuildGate'
 import { scriptFor, facesLeft, sitOffset } from '@domain/social/DuetScript'
 import { DUET_TYPES, type DuetType } from '@domain/social/types'
-import { BubbleQueue, BUBBLE_TTL, type Bubble } from '@domain/speech/Bubbles'
+import { BubbleQueue, BUBBLE_TTL, BUBBLE_TTL_SUBTITLED, type Bubble } from '@domain/speech/Bubbles'
+import { subtitleFor } from '@domain/speech/Subtitles'
 import { speak, type Mood } from '@domain/speech/Voice'
 import { pickThought } from '@domain/speech/Thoughts'
 import { bestBand, pickDreamy, pushRecent } from '@domain/speech/Recent'
@@ -55,6 +56,7 @@ import {
   SKINS,
   SPECIES,
   STORY_TEXT,
+  SUBTITLES,
   THOUGHTS,
   TILES,
   UI,
@@ -573,8 +575,18 @@ export class VillageScene extends Phaser.Scene {
         const idx = this.indexOf.get(ev.id)
         if (!mood || idx === undefined) break
         const text = speak(SPECIES[this.residents[idx].species].voice, mood, this.deps.rng)
+        const subtitle =
+          this.rules && this.sim.story?.relics.includes('translator')
+            ? subtitleFor(SUBTITLES, ev.duet, this.rules.subtitles.chance)
+            : undefined
         this.bubbles.push(
-          { residentId: ev.id, kind: 'speech', text, ttlMs: BUBBLE_TTL.speech },
+          {
+            residentId: ev.id,
+            kind: 'speech',
+            text,
+            ttlMs: subtitle ? BUBBLE_TTL_SUBTITLED : BUBBLE_TTL.speech,
+            ...(subtitle ? { subtitle } : {}),
+          },
           now,
         )
         break
