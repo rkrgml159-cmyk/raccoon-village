@@ -5,11 +5,15 @@ export interface Bubble {
   residentId: string
   kind: BubbleKind
   text: string
+  /** Korean subtitle under a speech bubble's species text; speech only. */
+  subtitle?: string
   bornMs: number
   ttlMs: number
 }
 
 export const BUBBLE_TTL: Record<BubbleKind, number> = { thought: 5000, speech: 2500, icon: 2000 }
+/** A subtitled speech bubble stays one second longer so the line can be read. */
+export const BUBBLE_TTL_SUBTITLED = BUBBLE_TTL.speech + 1000
 export const MAX_BUBBLES = 3
 export const FADE_MS = 250
 

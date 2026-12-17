@@ -1,3 +1,4 @@
+import { mulberry32 } from '../rng'
 import { lineProblem } from '../story/RelicData'
 
 export const SUBTITLE_TYPES = ['greet', 'chat', 'groom', 'makeUp'] as const
@@ -41,4 +42,36 @@ export function validateSubtitles(data: unknown, forbidden: readonly string[]): 
     out[type] = list as Exchange[]
   }
   return out as SubtitlesData
+}
+
+function fnv1a(text: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return h >>> 0
+}
+
+const seedOf = (id: string, salt: number): number => (fnv1a(id) ^ Math.imul(salt, 0x9e3779b1)) >>> 0
+
+/**
+ * Picks the subtitle for one step of a duet, or undefined. Deterministic in
+ * (id, type, step, chance); takes no rng so the simulation's stream is untouched.
+ */
+export function subtitleFor(
+  data: SubtitlesData,
+  duet: { id: string; type: string; step: number },
+  chance: number,
+): string | undefined {
+  const type = (SUBTITLE_TYPES as readonly string[]).includes(duet.type)
+    ? (duet.type as SubtitleType)
+    : undefined
+  if (type === undefined) return undefined
+  if (!(mulberry32(seedOf(duet.id, duet.step))() < chance)) return undefined
+  const list = data[type]
+  const k = Math.floor(
+    mulberry32(seedOf(duet.id, 1000 + Math.floor(duet.step / 2)))() * list.length,
+  )
+  return list[k][duet.step % 2]
 }

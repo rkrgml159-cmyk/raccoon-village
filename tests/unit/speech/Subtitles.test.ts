@@ -4,7 +4,9 @@ import {
   MIN_EXCHANGES,
   SUBTITLE_MAX_CHARS,
   SUBTITLE_TYPES,
+  subtitleFor,
   validateSubtitles,
+  type SubtitlesData,
 } from '@domain/speech/Subtitles'
 
 const G = '\uac00'
@@ -83,5 +85,64 @@ describe('validateSubtitles', () => {
     const d = good()
     d.chat[0][0] = d.greet[0][0]
     expect(() => validateSubtitles(d, FORBIDDEN)).toThrow('subtitles: duplicate line')
+  })
+})
+
+describe('subtitleFor', () => {
+  const mk = (t: string) =>
+    Array.from({ length: 8 }, (_, i) => [`\uac00${t}a${i}`, `\ub098${t}b${i}`] as const)
+  const data: SubtitlesData = {
+    greet: mk('g'),
+    chat: mk('c'),
+    groom: mk('r'),
+    makeUp: mk('m'),
+  }
+  const all = new Set(SUBTITLE_TYPES.flatMap((t) => data[t].flat()))
+  const steps = Array.from({ length: 20 }, (_, i) => i)
+
+  it('a type outside the four gives nothing', () => {
+    expect(subtitleFor(data, { id: 'duet-1', type: 'quarrel', step: 0 }, 1)).toBeUndefined()
+  })
+  it('chance 0 never attaches', () => {
+    for (const step of steps) {
+      expect(subtitleFor(data, { id: 'duet-1', type: 'chat', step }, 0)).toBeUndefined()
+    }
+  })
+  it('chance 1 always attaches a line from the data', () => {
+    for (const step of steps) {
+      const s = subtitleFor(data, { id: 'duet-1', type: 'chat', step }, 1)
+      expect(typeof s).toBe('string')
+      expect(all.has(s as string)).toBe(true)
+    }
+  })
+  it('is deterministic', () => {
+    const d = { id: 'duet-7', type: 'greet', step: 3 }
+    expect(subtitleFor(data, d, 0.5)).toBe(subtitleFor(data, d, 0.5))
+  })
+  it('a and b of one exchange come from the same pair', () => {
+    for (const type of SUBTITLE_TYPES) {
+      for (const base of [0, 2, 4]) {
+        const a = subtitleFor(data, { id: 'duet-9', type, step: base }, 1)
+        const b = subtitleFor(data, { id: 'duet-9', type, step: base + 1 }, 1)
+        const pair = data[type].find((p) => p[0] === a)
+        expect(pair).toBeDefined()
+        expect(pair?.[1]).toBe(b)
+      }
+    }
+  })
+  it('chance 0.5 attaches about half', () => {
+    let n = 0
+    for (let i = 0; i < 400; i++) {
+      if (subtitleFor(data, { id: `duet-${i}`, type: 'chat', step: 0 }, 0.5) !== undefined) n++
+    }
+    expect(n).toBeGreaterThanOrEqual(120)
+    expect(n).toBeLessThanOrEqual(280)
+  })
+  it('different ids pick different exchanges', () => {
+    const picked = new Set<string>()
+    for (let i = 0; i < 40; i++) {
+      picked.add(subtitleFor(data, { id: `duet-${i}`, type: 'chat', step: 0 }, 1) as string)
+    }
+    expect(picked.size).toBeGreaterThan(1)
   })
 })
