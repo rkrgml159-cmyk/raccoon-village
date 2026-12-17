@@ -1,0 +1,44 @@
+import { lineProblem } from '../story/RelicData'
+
+export const SUBTITLE_TYPES = ['greet', 'chat', 'groom', 'makeUp'] as const
+export type SubtitleType = (typeof SUBTITLE_TYPES)[number]
+
+/** One back-and-forth: what a says, what b answers. */
+export type Exchange = readonly [a: string, b: string]
+
+export type SubtitlesData = { readonly [K in SubtitleType]: readonly Exchange[] }
+
+export const SUBTITLE_MAX_CHARS = 14
+export const MIN_EXCHANGES = 8
+
+export function validateSubtitles(data: unknown, forbidden: readonly string[]): SubtitlesData {
+  const fail = (m: string): never => {
+    throw new Error(`subtitles: ${m}`)
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    return fail('must be an object')
+  }
+  const d = data as Record<string, unknown>
+  const seen = new Set<string>()
+  const out: Record<string, readonly Exchange[]> = {}
+  for (const type of SUBTITLE_TYPES) {
+    const list = d[type]
+    if (list === undefined) return fail(`missing ${type}`)
+    if (!Array.isArray(list)) return fail(`${type} must be an array`)
+    if (list.length < MIN_EXCHANGES) return fail(`${type} needs >= ${MIN_EXCHANGES} exchanges`)
+    for (const [i, pair] of (list as unknown[]).entries()) {
+      if (!Array.isArray(pair) || pair.length !== 2 || pair.some((s) => typeof s !== 'string')) {
+        return fail(`${type}[${i}] must be two strings`)
+      }
+      for (const [j, line] of (pair as string[]).entries()) {
+        const where = `${type}[${i}].${j === 0 ? 'a' : 'b'}`
+        const p = lineProblem(line, forbidden, SUBTITLE_MAX_CHARS)
+        if (p) return fail(`${where} ${p}`)
+        if (seen.has(line)) return fail(`duplicate line (${where})`)
+        seen.add(line)
+      }
+    }
+    out[type] = list as Exchange[]
+  }
+  return out as SubtitlesData
+}

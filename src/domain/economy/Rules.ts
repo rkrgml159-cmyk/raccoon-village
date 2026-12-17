@@ -30,6 +30,8 @@ export interface EconomyRules {
   forageAcornChance: number
   /** Chance (0..1) of finding a relic: when building up, peeking into a well, foraging. */
   relics: { onBuild: number; onPeek: number; onForage: number }
+  /** Chance (0..1) that a speech bubble of a translator village carries a subtitle. */
+  subtitles: { chance: number }
   weights: { gather: number; peek: number }
   relief: { gather: Partial<Needs>; peek: Partial<Needs> }
   actMs: [number, number]
@@ -76,6 +78,9 @@ export function validateRules(economy: unknown, artifacts: unknown): EconomyRule
     const v = rest.relics[k]
     if (typeof v !== 'number' || !(v >= 0 && v <= 1)) bad(`relics.${k} must be in 0..1`)
   }
+  if (!isObj(rest.subtitles)) return bad('subtitles must be an object')
+  const sc = rest.subtitles.chance
+  if (typeof sc !== 'number' || !(sc >= 0 && sc <= 1)) bad('subtitles.chance must be in 0..1')
   if (!isObj(perKind)) return bad('artifacts must be an object')
   const merged: Record<string, unknown> = {}
   for (const kind of ARTIFACT_KINDS) {
