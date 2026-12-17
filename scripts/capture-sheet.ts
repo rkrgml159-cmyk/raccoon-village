@@ -231,14 +231,20 @@ async function shootSubtitles(browser: Browser, base: string, outDir: string): P
       `Object.assign(s, { story: Object.assign(${JSON.stringify(full)}, { peak: ${peak} }) })`,
       24,
     )
-    // The speaker must be on screen (the portrait view shows part of the lane) and the bubble young.
+    // The speaker must be on screen (the portrait view shows part of the lane) and the bubble young:
+    // only a bubble first seen in this very poll counts, so the shot cannot land on one fading out.
     await page.waitForFunction(
-      `window.__rv.bubbles.some((b) => {
-        if (b.kind !== 'speech' || typeof b.subtitle !== 'string') return false
-        const i = window.__rv.residents.findIndex((r) => r.id === b.residentId)
-        const p = window.__rv.positions[i]
-        return p !== undefined && p.x > 60 && p.x < innerWidth - 60 && p.y > 80 && p.y < innerHeight
-      })`,
+      `(() => {
+        window.__rvSeen ??= new Set()
+        const fresh = window.__rv.bubbles.filter((b) => !window.__rvSeen.has(b.id))
+        for (const b of window.__rv.bubbles) window.__rvSeen.add(b.id)
+        return fresh.some((b) => {
+          if (b.kind !== 'speech' || typeof b.subtitle !== 'string') return false
+          const i = window.__rv.residents.findIndex((r) => r.id === b.residentId)
+          const p = window.__rv.positions[i]
+          return p !== undefined && p.x > 60 && p.x < innerWidth - 60 && p.y > 80 && p.y < innerHeight
+        })
+      })()`,
       undefined,
       { timeout: 150_000 },
     )

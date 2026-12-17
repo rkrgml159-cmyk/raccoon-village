@@ -66,6 +66,8 @@ export class BubbleLayer {
       sub: scene.add
         .text(0, 0, '', { fontFamily: FONT, fontSize: `${SUB_PX}px`, color: SUB_COLOR })
         .setOrigin(0.5, 0.5)
+        .setWordWrapWidth(WRAP_PX, true)
+        .setAlign('center')
         .setDepth(DEPTH + 1)
         .setVisible(false),
       textId: '',
@@ -113,10 +115,7 @@ export class BubbleLayer {
         .setWordWrapWidth(icon ? 0 : WRAP_PX, true)
         .setAlign('center')
         .setText(b.text)
-      s.sub
-        .setWordWrapWidth(WRAP_PX, true)
-        .setAlign('center')
-        .setText(subtitle ? `(${subtitle})` : '')
+      s.sub.setText(subtitle ? `(${subtitle})` : '')
       s.textId = b.id
     }
     const subH = subtitle ? s.sub.height + SUB_GAP : 0

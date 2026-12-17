@@ -1,15 +1,31 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
+import type { Bubble } from '../../src/domain/speech/Bubbles'
 import subtitles from '../../data/dialogue/subtitles.json' with { type: 'json' }
 import { ROOT, open, openAt, putSave, storySave } from './helpers'
 
 /** Every subtitle line of the data file (each pair holds two). */
 const LINES = new Set<string>(Object.values(subtitles).flatMap((pairs) => pairs.flat()))
 
-/** Duets are sparse and bubbles last 2.5 s of real time, so even speed 24 can take 90 s to show one. */
+/** Duets run on real time, so speed only starts them sooner; a subtitled one took 15–32 s in practice. */
 const SPEED = 24
 
-const hasSpeech = (): boolean => window.__rv!.bubbles.some((b) => b.kind === 'speech')
-const noSpeech = (): boolean => !window.__rv!.bubbles.some((b) => b.kind === 'speech')
+/**
+ * Collects speech bubbles frame by frame inside the page until `count` distinct ones were seen,
+ * so no bubble is missed between two polls and no test waits for a gap between speeches.
+ */
+async function speechSeen(page: Page, count: number): Promise<Bubble[]> {
+  const handle = await page.waitForFunction(
+    (n) => {
+      const w = window as unknown as { __rvSeen?: Map<string, Bubble> }
+      w.__rvSeen ??= new Map()
+      for (const b of window.__rv!.bubbles) if (b.kind === 'speech') w.__rvSeen.set(b.id, b)
+      return w.__rvSeen.size >= n ? JSON.stringify([...w.__rvSeen.values()]) : false
+    },
+    count,
+    { timeout: 150_000 },
+  )
+  return JSON.parse((await handle.jsonValue()) as string) as Bubble[]
+}
 
 test('a translator village subtitles about half of its speech', async ({ page }) => {
   test.setTimeout(200_000)
@@ -42,25 +58,23 @@ test('a translator village subtitles about half of its speech', async ({ page })
 })
 
 test('a village without the translator never subtitles', async ({ page }) => {
-  test.setTimeout(240_000)
+  test.setTimeout(200_000)
   await putSave(page, await storySave(page, { chapter: 3, relics: ['rusty-spoon', 'calendar'] }))
   await openAt(page, ROOT, SPEED)
   expect(await page.evaluate(() => window.__rv!.village)).toBe('saved')
-  for (let i = 0; i < 3; i++) {
-    await page.waitForFunction(hasSpeech, undefined, { timeout: 45_000 })
-    const seen = await page.evaluate(() => window.__rv!.bubbles)
-    for (const b of seen) expect(b).not.toHaveProperty('subtitle')
-    for (const b of seen.filter((x) => x.kind === 'speech')) expect(b.ttlMs).toBe(2500)
-    await page.waitForFunction(noSpeech, undefined, { timeout: 45_000 })
+  const seen = await speechSeen(page, 3)
+  expect(seen.length).toBeGreaterThanOrEqual(3)
+  for (const b of seen) {
+    expect(b).not.toHaveProperty('subtitle')
+    expect(b.ttlMs).toBe(2500)
   }
   expect(await page.evaluate(() => window.__rv!.story?.chapter)).toBe(3)
 })
 
 test('a spectator village has no story and no subtitles', async ({ page }) => {
-  test.setTimeout(90_000)
+  test.setTimeout(200_000)
   await open(page, `${ROOT}?seed=1&n=6&speed=${SPEED}`)
-  await page.waitForFunction(hasSpeech, undefined, { timeout: 45_000 })
-  const bubbles = await page.evaluate(() => window.__rv!.bubbles)
-  for (const b of bubbles) expect(b).not.toHaveProperty('subtitle')
+  const seen = await speechSeen(page, 2)
+  for (const b of seen) expect(b).not.toHaveProperty('subtitle')
   expect(await page.evaluate(() => window.__rv!.story)).toBeUndefined()
 })
