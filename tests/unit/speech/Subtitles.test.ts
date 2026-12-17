@@ -38,6 +38,16 @@ describe('validateSubtitles', () => {
     delete d.groom
     expect(() => validateSubtitles(d, FORBIDDEN)).toThrow(/groom/)
   })
+  it('a type that is not an array', () => {
+    const d = good() as Record<string, unknown>
+    d.chat = 'x'
+    expect(() => validateSubtitles(d, FORBIDDEN)).toThrow(/chat must be an array/)
+  })
+  it('a pair that is not an array', () => {
+    const d = good() as Record<string, unknown[]>
+    d.greet[0] = 'ab'
+    expect(() => validateSubtitles(d, FORBIDDEN)).toThrow(/greet\[0\] must be two strings/)
+  })
   it('seven exchanges are too few', () => {
     const d = good()
     d.chat = pairs(7)
@@ -118,6 +128,24 @@ describe('subtitleFor', () => {
   it('is deterministic', () => {
     const d = { id: 'duet-7', type: 'greet', step: 3 }
     expect(subtitleFor(data, d, 0.5)).toBe(subtitleFor(data, d, 0.5))
+  })
+  it('fixed values (a saved village keeps its subtitles across builds)', () => {
+    expect(subtitleFor(data, { id: 'duet-7', type: 'greet', step: 3 }, 1)).toBe('\ub098gb3')
+    expect(subtitleFor(data, { id: 'duet-7', type: 'greet', step: 2 }, 1)).toBe('\uac00ga3')
+    expect(subtitleFor(data, { id: 'duet-12', type: 'makeUp', step: 0 }, 1)).toBe('\uac00ma4')
+    expect(subtitleFor(data, { id: 'duet-12', type: 'groom', step: 5 }, 1)).toBe('\ub098rb3')
+  })
+  it('the line belongs to the requested type', () => {
+    for (const type of SUBTITLE_TYPES) {
+      const s = subtitleFor(data, { id: 'duet-3', type, step: 1 }, 1) as string
+      expect(data[type].flat()).toContain(s)
+    }
+  })
+  it('attaches per step: one half of an exchange can be understood alone', () => {
+    const at = (id: string, step: number) =>
+      subtitleFor(data, { id, type: 'chat', step }, 0.5) !== undefined
+    expect([at('duet-4', 0), at('duet-4', 1)]).toEqual([true, false])
+    expect([at('duet-8', 0), at('duet-8', 1)]).toEqual([false, true])
   })
   it('a and b of one exchange come from the same pair', () => {
     for (const type of SUBTITLE_TYPES) {

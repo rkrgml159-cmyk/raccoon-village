@@ -66,6 +66,11 @@ describe('lineProblem', () => {
     [`a ${FORBIDDEN[0]} b`, 'forbidden'],
   ])('%j -> %s', (line, why) => expect(lineProblem(line, FORBIDDEN)).toBe(why))
   it('22 characters pass', () => expect(lineProblem(HANGUL.repeat(22), FORBIDDEN)).toBeUndefined())
+  it('a custom maximum', () => {
+    expect(lineProblem(HANGUL.repeat(15), FORBIDDEN, 14)).toBe('long')
+    expect(lineProblem(HANGUL.repeat(14), FORBIDDEN, 14)).toBeUndefined()
+    expect(lineProblem(HANGUL.repeat(23), FORBIDDEN, 30)).toBeUndefined()
+  })
 })
 
 describe('validateRelicText / validateStoryText', () => {
