@@ -29,10 +29,13 @@ export async function open(page: Page, url: string): Promise<void> {
  * A saved village at a fixed clock. The address cannot set the clock of a saved village
  * (that would make it a spectator), so the test page sets the test-only hook instead.
  */
-export async function openAt(page: Page, url: string): Promise<void> {
-  await page.addInitScript((at) => {
-    window.__rvTest = { at }
-  }, AT)
+export async function openAt(page: Page, url: string, speed?: number): Promise<void> {
+  await page.addInitScript(
+    ([at, sp]) => {
+      window.__rvTest = sp === undefined ? { at } : { at, speed: sp }
+    },
+    [AT, speed] as const,
+  )
   await open(page, url)
 }
 
@@ -50,6 +53,27 @@ export async function demoSave(page: Page, agoMs = 0): Promise<string> {
   await open(page, DEMO)
   const snap = await page.evaluate(() => window.__rv!.snapshot())
   return JSON.stringify({ ...snap, savedAt: Date.now() - agoMs })
+}
+
+/**
+ * The demo village as a save with `story` on it, filled as `shootBook` in the capture script does:
+ * chapter 4 with 3 relics, or chapter 3 with 2, does not advance on load.
+ */
+export async function storySave(
+  page: Page,
+  story: { chapter: number; relics: string[] },
+): Promise<string> {
+  const snap = JSON.parse(await demoSave(page)) as Pick<Snap, 'artifacts'> & Record<string, unknown>
+  const peak = snap.artifacts.reduce((n, a) => n + (a.stage ?? 1), 0)
+  snap.story = {
+    ...story,
+    ch2At: Date.parse(AT),
+    ch2Season: 'spring',
+    firsts: { beast: true, human: true },
+    unseen: 0,
+    peak,
+  }
+  return JSON.stringify(snap)
 }
 
 /** A new saved village with `inv` added to its stock, loaded at `/`. */

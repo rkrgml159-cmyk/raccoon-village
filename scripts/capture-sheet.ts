@@ -1,6 +1,7 @@
 /**
  * `npm run capture:sheet -- --relics`: captures/relics.png, the book with all 17 relics found.
  * `npm run capture:sheet -- --book`: captures/book-desktop.png, book-mobile.png, 5 found, coin picked.
+ * `npm run capture:sheet -- --subtitles`: captures/subtitles-desktop.png, subtitles-mobile.png, a translator village at speed 24, shot as a subtitled speech bubble appears.
  */
 import { mkdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -75,10 +76,12 @@ async function openDemoSave(
   base: string,
   view: { width: number; height: number },
   edit: string,
+  speed?: number,
 ): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ viewport: view, deviceScaleFactor: 1 })
   // `?at` would make the saved village a spectator: the clock goes in through the test hook.
-  await ctx.addInitScript(`window.__rvTest = { at: ${JSON.stringify(AT)} }`)
+  const hook = speed === undefined ? '' : `, speed: ${speed}`
+  await ctx.addInitScript(`window.__rvTest = { at: ${JSON.stringify(AT)}${hook} }`)
   const page = await ctx.newPage()
   await ready(page, `${base}?demo=full&seed=1&at=${encodeURIComponent(AT)}`)
   const raw = await rv<string>(
@@ -206,6 +209,40 @@ async function shootBook(
   await ctx.close()
 }
 
+/**
+ * `--subtitles`: a translator village (chapter 4, 3 relics) at speed 24, shot the moment a speech
+ * bubble with a subtitle is on screen. Both screens, to see the wider bubble stay inside the edges.
+ */
+async function shootSubtitles(browser: Browser, base: string, outDir: string): Promise<void> {
+  const full = {
+    chapter: 4,
+    relics: ['rusty-spoon', 'calendar', 'translator'],
+    ch2At: Date.parse(AT),
+    ch2Season: 'spring',
+    firsts: { beast: true, human: true },
+    unseen: 0,
+  }
+  const peak = 's.artifacts.reduce((n, a) => n + (a.stage ?? 1), 0)'
+  for (const [name, view] of Object.entries(VIEWS)) {
+    const { ctx, page } = await openDemoSave(
+      browser,
+      base,
+      view,
+      `Object.assign(s, { story: Object.assign(${JSON.stringify(full)}, { peak: ${peak} }) })`,
+      24,
+    )
+    await page.waitForFunction(
+      `window.__rv.bubbles.some((b) => b.kind === 'speech' && typeof b.subtitle === 'string')`,
+      undefined,
+      { timeout: 150_000 },
+    )
+    const file = join(outDir, `subtitles-${name}.png`)
+    await page.screenshot({ path: file })
+    console.log(file)
+    await ctx.close()
+  }
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2))
   const skins = process.argv.includes('--skins')
@@ -214,6 +251,7 @@ async function main(): Promise<void> {
   const decor = process.argv.includes('--decor')
   const relics = process.argv.includes('--relics')
   const book = process.argv.includes('--book')
+  const subtitles = process.argv.includes('--subtitles')
   const outDir = resolve(args.out ?? 'captures')
   mkdirSync(outDir, { recursive: true })
   let server: ChildProcess | undefined
@@ -263,6 +301,8 @@ async function main(): Promise<void> {
             { chapter: 3, relics: found },
             'coin',
           )
+      } else if (subtitles) {
+        await shootSubtitles(browser, base, outDir)
       } else if (artifacts) {
         // 14 pictures x 4 seasons at a whole-pixel scale.
         const wide = await browser.newContext({
