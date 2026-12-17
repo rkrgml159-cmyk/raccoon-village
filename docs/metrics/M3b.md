@@ -1,6 +1,6 @@
 # M3b 측정
 
-`feat/m3b-subtitles`, 2026-12-17. 값과 결정은 모두 Claude 가 정했고 사장님 확인 대기다(`docs/decisions.md`, 열린 질문 15). 자막 글(`data/dialogue/subtitles.json` 32쌍)은 사장님 검수 대기.
+`feat/m3b-subtitles`, 2026-12-17. PR #13, 같은 날 main 병합·배포(main 63bb9f4, run 49985351893). 값과 결정은 모두 Claude 가 정했고 사장님 확인 대기다(`docs/decisions.md`, 열린 질문 15). 자막 글(`data/dialogue/subtitles.json` 32쌍)은 사장님 검수 대기.
 
 ## 값 (`data/economy.json`)
 
