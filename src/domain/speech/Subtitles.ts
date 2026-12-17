@@ -57,21 +57,22 @@ const seedOf = (id: string, salt: number): number => (fnv1a(id) ^ Math.imul(salt
 
 /**
  * Picks the subtitle for one step of a duet, or undefined. Deterministic in
- * (id, type, step, chance); takes no rng so the simulation's stream is untouched.
+ * (id, a, b, type, step, chance); takes no rng so the simulation's stream is untouched.
+ * The pair is part of the key because duet ids restart at zero on every load: on the id alone,
+ * the first conversations after a reload would follow the same hit-or-miss pattern in every village.
  */
 export function subtitleFor(
   data: SubtitlesData,
-  duet: { id: string; type: string; step: number },
+  duet: { id: string; type: string; step: number; a: string; b: string },
   chance: number,
 ): string | undefined {
   const type = (SUBTITLE_TYPES as readonly string[]).includes(duet.type)
     ? (duet.type as SubtitleType)
     : undefined
   if (type === undefined) return undefined
-  if (!(mulberry32(seedOf(duet.id, duet.step))() < chance)) return undefined
+  const key = `${duet.id}|${duet.a}|${duet.b}`
+  if (!(mulberry32(seedOf(key, duet.step))() < chance)) return undefined
   const list = data[type]
-  const k = Math.floor(
-    mulberry32(seedOf(duet.id, 1000 + Math.floor(duet.step / 2)))() * list.length,
-  )
+  const k = Math.floor(mulberry32(seedOf(key, 1000 + Math.floor(duet.step / 2)))() * list.length)
   return list[k][duet.step % 2]
 }

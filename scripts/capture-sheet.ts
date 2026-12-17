@@ -231,11 +231,18 @@ async function shootSubtitles(browser: Browser, base: string, outDir: string): P
       `Object.assign(s, { story: Object.assign(${JSON.stringify(full)}, { peak: ${peak} }) })`,
       24,
     )
+    // The speaker must be on screen (the portrait view shows part of the lane) and the bubble young.
     await page.waitForFunction(
-      `window.__rv.bubbles.some((b) => b.kind === 'speech' && typeof b.subtitle === 'string')`,
+      `window.__rv.bubbles.some((b) => {
+        if (b.kind !== 'speech' || typeof b.subtitle !== 'string') return false
+        const i = window.__rv.residents.findIndex((r) => r.id === b.residentId)
+        const p = window.__rv.positions[i]
+        return p !== undefined && p.x > 60 && p.x < innerWidth - 60 && p.y > 80 && p.y < innerHeight
+      })`,
       undefined,
       { timeout: 150_000 },
     )
+    await page.waitForTimeout(300) // past the 250 ms fade-in; the bubble stays 3.5 s
     const file = join(outDir, `subtitles-${name}.png`)
     await page.screenshot({ path: file })
     console.log(file)

@@ -40,10 +40,10 @@ M3a 의 챕터 4 "번역기"는 유물 `translator`(말 줍는 상자)를 주고
 
 - 듀엣 종류가 `SUBTITLE_TYPES = ['greet', 'chat', 'groom', 'makeUp']`(= `SPEAKING`) 에 없으면 없음.
 - 걸음 `step` 의 화자는 `step % 2 === 0 ? a : b`(시뮬과 같다). 주고받기 번호는 `floor(step / 2)`.
-- 난수는 `mulberry32(hash(duet.id) ^ Math.imul(salt, 0x9e3779b1))` 의 첫 값들. `hash` 는 FNV-1a 32비트. 시뮬 난수를 쓰지 않는다.
+- 난수는 `mulberry32(hash(key) ^ Math.imul(salt, 0x9e3779b1))` 의 첫 값들. `key = "<duet.id>|<a>|<b>"`(듀엣 id 와 두 주민 id), `hash` 는 FNV-1a 32비트. 시뮬 난수를 쓰지 않는다. (실행 중 고침: 듀엣 id 는 불러올 때마다 `duet-0` 부터 다시 세므로 id 만으로 해시하면 다시 연 뒤 첫 대화 몇 개의 붙고 안 붙음이 모든 마을에서 똑같다 — 시드 1 데모 마을에서는 첫 네 대화가 늘 자막 없음. 짝을 키에 넣어 마을마다·만남마다 달라지게 했다.)
   - **붙일지**: `salt = step`, 첫 값 `< chance` 이면 붙인다. 걸음마다 따로 굴리므로 a 의 말에 자막이 있고 b 의 답에는 없을 수 있다(반쯤 알아듣는 느낌).
   - **어느 쌍인지**: `salt = 1000 + floor(step / 2)`, 첫 값으로 그 종류의 주고받기 목록에서 하나. 같은 주고받기 번호의 a 와 b 는 같은 쌍을 쓰므로 둘 다 자막이 붙으면 말과 답이 이어진다. 다음 주고받기(걸음 2·3)는 다른 쌍일 수 있다.
-- 같은 듀엣 id·걸음이면 언제 어디서든 같은 결과(시험이 고정값으로 확인한다).
+- 같은 듀엣 id·짝·걸음이면 언제 어디서든 같은 결과(시험이 고정값으로 확인한다).
 - `chance` 는 `data/economy.json` 의 `subtitles: { chance }`(0~1). 값은 전부 economy.json 규칙. 시작값 **0.5**. `EconomyRules` 에 `subtitles: { chance: number }` 가 더해지고 `validateRules` 가 0~1 을 확인한다. `tests/unit/economy/fixtures.ts` 의 `TEST_RULES` 에도 더한다.
 
 ## 5. 데이터 `data/dialogue/subtitles.json`

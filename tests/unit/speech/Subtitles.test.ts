@@ -108,50 +108,58 @@ describe('subtitleFor', () => {
     makeUp: mk('m'),
   }
   const all = new Set(SUBTITLE_TYPES.flatMap((t) => data[t].flat()))
+  /** A duet step; the pair is part of the key, so tests fix it unless they vary it. */
+  const du = (id: string, type: string, step: number, a = 'r-1', b = 'r-2') => ({
+    id,
+    type,
+    step,
+    a,
+    b,
+  })
   const steps = Array.from({ length: 20 }, (_, i) => i)
 
   it('a type outside the four gives nothing', () => {
-    expect(subtitleFor(data, { id: 'duet-1', type: 'quarrel', step: 0 }, 1)).toBeUndefined()
+    expect(subtitleFor(data, du('duet-1', 'quarrel', 0), 1)).toBeUndefined()
   })
   it('chance 0 never attaches', () => {
     for (const step of steps) {
-      expect(subtitleFor(data, { id: 'duet-1', type: 'chat', step }, 0)).toBeUndefined()
+      expect(subtitleFor(data, du('duet-1', 'chat', step), 0)).toBeUndefined()
     }
   })
   it('chance 1 always attaches a line from the data', () => {
     for (const step of steps) {
-      const s = subtitleFor(data, { id: 'duet-1', type: 'chat', step }, 1)
+      const s = subtitleFor(data, du('duet-1', 'chat', step), 1)
       expect(typeof s).toBe('string')
       expect(all.has(s as string)).toBe(true)
     }
   })
   it('is deterministic', () => {
-    const d = { id: 'duet-7', type: 'greet', step: 3 }
+    const d = du('duet-7', 'greet', 3)
     expect(subtitleFor(data, d, 0.5)).toBe(subtitleFor(data, d, 0.5))
   })
   it('fixed values (a saved village keeps its subtitles across builds)', () => {
-    expect(subtitleFor(data, { id: 'duet-7', type: 'greet', step: 3 }, 1)).toBe('\ub098gb3')
-    expect(subtitleFor(data, { id: 'duet-7', type: 'greet', step: 2 }, 1)).toBe('\uac00ga3')
-    expect(subtitleFor(data, { id: 'duet-12', type: 'makeUp', step: 0 }, 1)).toBe('\uac00ma4')
-    expect(subtitleFor(data, { id: 'duet-12', type: 'groom', step: 5 }, 1)).toBe('\ub098rb3')
+    expect(subtitleFor(data, du('duet-7', 'greet', 3), 1)).toBe('\ub098gb5')
+    expect(subtitleFor(data, du('duet-7', 'greet', 2), 1)).toBe('\uac00ga5')
+    expect(subtitleFor(data, du('duet-12', 'makeUp', 0), 1)).toBe('\uac00ma7')
+    expect(subtitleFor(data, du('duet-12', 'groom', 5), 1)).toBe('\ub098rb5')
   })
   it('the line belongs to the requested type', () => {
     for (const type of SUBTITLE_TYPES) {
-      const s = subtitleFor(data, { id: 'duet-3', type, step: 1 }, 1) as string
+      const s = subtitleFor(data, du('duet-3', type, 1), 1) as string
       expect(data[type].flat()).toContain(s)
     }
   })
   it('attaches per step: one half of an exchange can be understood alone', () => {
     const at = (id: string, step: number) =>
-      subtitleFor(data, { id, type: 'chat', step }, 0.5) !== undefined
-    expect([at('duet-4', 0), at('duet-4', 1)]).toEqual([true, false])
-    expect([at('duet-8', 0), at('duet-8', 1)]).toEqual([false, true])
+      subtitleFor(data, du(id, 'chat', step), 0.5) !== undefined
+    expect([at('duet-15', 0), at('duet-15', 1)]).toEqual([true, false])
+    expect([at('duet-0', 0), at('duet-0', 1)]).toEqual([false, true])
   })
   it('a and b of one exchange come from the same pair', () => {
     for (const type of SUBTITLE_TYPES) {
       for (const base of [0, 2, 4]) {
-        const a = subtitleFor(data, { id: 'duet-9', type, step: base }, 1)
-        const b = subtitleFor(data, { id: 'duet-9', type, step: base + 1 }, 1)
+        const a = subtitleFor(data, du('duet-9', type, base), 1)
+        const b = subtitleFor(data, du('duet-9', type, base + 1), 1)
         const pair = data[type].find((p) => p[0] === a)
         expect(pair).toBeDefined()
         expect(pair?.[1]).toBe(b)
@@ -161,15 +169,21 @@ describe('subtitleFor', () => {
   it('chance 0.5 attaches about half', () => {
     let n = 0
     for (let i = 0; i < 400; i++) {
-      if (subtitleFor(data, { id: `duet-${i}`, type: 'chat', step: 0 }, 0.5) !== undefined) n++
+      if (subtitleFor(data, du(`duet-${i}`, 'chat', 0), 0.5) !== undefined) n++
     }
     expect(n).toBeGreaterThanOrEqual(120)
     expect(n).toBeLessThanOrEqual(280)
   })
+  it('the same id with another pair is another roll (ids restart on every load)', () => {
+    const at = (a: string, b: string) =>
+      [0, 1, 2, 3].map((step) => subtitleFor(data, du('duet-0', 'greet', step, a, b), 0.5))
+    expect(at('r-1', 'r-2')).not.toEqual(at('r-3', 'r-4'))
+    expect(at('r-1', 'r-2')).not.toEqual(at('r-2', 'r-1'))
+  })
   it('different ids pick different exchanges', () => {
     const picked = new Set<string>()
     for (let i = 0; i < 40; i++) {
-      picked.add(subtitleFor(data, { id: `duet-${i}`, type: 'chat', step: 0 }, 1) as string)
+      picked.add(subtitleFor(data, du(`duet-${i}`, 'chat', 0), 1) as string)
     }
     expect(picked.size).toBeGreaterThan(1)
   })
